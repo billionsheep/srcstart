@@ -3,7 +3,7 @@ import os
 import subprocess
 import sys
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PAGE = b"""<!doctype html><meta charset="utf-8"><title>Python Counter</title>
 <style>body{background:#172e33;color:#def8ef;font:20px system-ui;margin:12%}
@@ -33,4 +33,4 @@ with open(os.environ["WORKER_PID_FILE"], "w") as f:
 time.sleep(300)
 """])
     time.sleep(float(os.getenv("BOOT_DELAY", "0")))
-    HTTPServer(("127.0.0.1", int(os.environ["PORT"])), Counter).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", int(os.environ["PORT"])), Counter).serve_forever()

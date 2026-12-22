@@ -31,6 +31,8 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Open a project in a native window without installing it.
+    Run { target: PathBuf },
     /// Run a supervised server in the foreground without a window.
     Serve { target: PathBuf },
     /// Print the latest log output.
@@ -82,6 +84,17 @@ fn main() -> Result<()> {
         Command::Stop { id } => {
             supervisor::request_stop(&paths, &id)?;
             println!("Stopped {id}");
+        }
+        Command::Run { target } => {
+            let mut runner = std::process::Command::new(bundle::runner()?);
+            runner.arg("--target").arg(target.canonicalize()?);
+            #[cfg(unix)]
+            {
+                use std::os::unix::process::CommandExt;
+                return Err(runner.exec().into());
+            }
+            #[cfg(windows)]
+            anyhow::ensure!(runner.status()?.success(), "runner exited with an error");
         }
         Command::Serve { target } => {
             let app = detect::inspect(&target)?;

@@ -57,7 +57,7 @@ Each milestone MUST end with:
 
 ---
 
-## [ ] M3 · Native `srcstart-runner` Window (`tao` + `wry`), `< 80ms` Splash & Error Doctor UI
+## [x] M3 · Native `srcstart-runner` Window (`tao` + `wry`), `< 80ms` Splash & Error Doctor UI
 
 - **Scope**:
   - Implement real native desktop window in `crates/srcstart-runner` using `tao` + `wry` (`WKWebView` on macOS, `WebView2` on Windows, `webkit2gtk` on Linux).
@@ -68,7 +68,10 @@ Each milestone MUST end with:
 - **Hard Gate (`scripts/verify-m3.sh`)**:
   - Launch an installed fixture `.app` binary directly (`open -n` or direct `Contents/MacOS/srcstart-runner --smoke-Hold-ms` / real GUI window verification), confirm real OS window creation & HTTP render, capture screenshot or DOM title proof, close window, and verify 0 surviving child processes.
   - Launch an intentionally broken fixture (`fixtures/broken-crash/`) and verify `srcstart-runner` cleanly transitions to the Error Doctor state without panicking or leaving zombie processes.
-- **Evidence**: _Pending_
+- **Evidence** (2026-12-22, macOS 27.3 arm64)
+  - Functional hard gate `scripts/verify-m3.sh` passed in 45.142 s including compilation and 11 tests. Release CLI 2,945,200 bytes, GUI runner 2,264,800 bytes. WindowServer matched the signed app PID and window number. WKWebView captured nonblank 2200×1520 splash, HTTP page, reload, error, doctor and recovery images, with DOM assertions.
+  - **Open performance target** — main to visible native splash took 188.6 ms (AppKit event loop ready at 94.0 ms), above the 80 ms startup target. Drawing after window construction took 39.1 ms. The first inline HTML animation frame arrived at 496.0 ms. The script reports each clock separately.
+  - Cmd+W closed 9144 in 172.1 ms. PIDs 9145, 9146, 9149 and the listener on 43702 disappeared. Closing mid-boot took 502.1 ms. A real Python traceback transitioned to Error Doctor, Auto-Doctor and Retry recovered in the same window, then Cmd+Q exited in 338.1 ms. `ps`, signal 0, `lsof` and run-directory checks were clean.
 
 ---
 

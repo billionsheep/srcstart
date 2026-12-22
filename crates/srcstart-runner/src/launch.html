@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starting</title>
+<style>
+:root{color-scheme:light dark;--canvas:#f3f6fa;--paper:#fff;--ink:#1d2d45;--muted:#536784;--accent:#2761ca;--alert:#aa442e;--rule:#d6e0ed}
+@media(prefers-color-scheme:dark){:root{--canvas:#162132;--paper:#202f44;--ink:#e6effb;--muted:#acbdd5;--accent:#95baff;--alert:#f49f87;--rule:#34465f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:grid;place-items:center;min-height:100vh;padding:28px}
+[hidden]{display:none!important}
+h1,h2,p{margin:0}
+h1{font:650 clamp(22px,4vw,34px)/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.04em;overflow-wrap:anywhere}
+#launch{text-align:center;width:min(440px,78vw)}
+#icon{display:inline-grid;place-items:center;width:86px;height:86px;margin-bottom:16px;background:var(--accent);color:var(--paper);font-size:42px;font-weight:600;border-radius:24px}
+#icon img{width:100%;height:100%}
+#icon:has(img){background:none}
+#stage{margin:14px auto 4px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meter{margin:24px auto 0;width:min(242px,65vw);display:flex;gap:12px;align-items:center}
+.track{height:4px;border-radius:8px;background:var(--rule);flex:1;overflow:hidden}
+.track:before{display:block;content:"";width:36%;height:100%;background:var(--accent);border-radius:8px;animation:sweep 1.3s ease-in-out alternate infinite}
+@keyframes sweep{from{transform:translateX(0)}to{transform:translateX(180%)}}
+@media(prefers-reduced-motion:reduce){.track:before{animation:none}}
+#elapsed,.caption,pre{font-family:"SF Mono",Consolas,monospace}
+#elapsed{font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted)}
+#failure{width:min(690px,86vw)}
+.caption{font-size:12px;font-weight:600;letter-spacing:.06em;color:var(--alert);display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.caption svg{width:22px}
+#hint{margin:12px 0 22px;color:var(--muted);font-size:16px}
+pre{padding:18px 20px;border:1px solid var(--rule);background:var(--paper);border-radius:12px;max-height:34vh;white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;font-size:13px;line-height:1.7}
+pre::selection{background:var(--accent);color:var(--paper)}
+nav{display:flex;flex-wrap:wrap;gap:9px;margin-top:24px}
+button{padding:9px 16px;cursor:pointer;color:var(--ink);background:var(--paper);border:1px solid var(--rule);font:inherit;font-weight:550;border-radius:9px}
+button:hover{border-color:var(--accent)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+#retry{background:var(--accent);color:var(--paper);border-color:var(--accent)}
+#checks{margin-top:20px;display:grid;gap:6px;font-size:14px}
+#checks div{display:flex;gap:16px;border-bottom:1px solid var(--rule);padding:4px 0;overflow-wrap:anywhere}
+#checks b{min-width:6em}#checks .missing{color:var(--alert)}
+</style>
+<section id="launch" role="status">
+  <div id="icon"></div>
+  <h1 id="name"></h1>
+  <p id="stage">Opening workspace</p>
+  <div class="meter"><div class="track"></div><span id="elapsed"></span></div>
+</section>
+<main id="failure" hidden>
+  <div class="caption"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>ERROR DOCTOR</div>
+  <h1 id="title"></h1>
+  <p id="hint"></p>
+  <pre tabindex="0" id="trace"></pre>
+  <nav>
+    <button id="retry">Retry</button>
+    <button id="copy">Copy diagnostic</button>
+    <button id="logs">Open logs</button>
+    <button id="doctor">Run Auto-Doctor</button>
+  </nav>
+  <div id="checks" aria-live="polite"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const name = __NAME__;
+const image = __ICON__;
+$('name').textContent = name;
+$('icon').textContent = name.slice(0,1).toUpperCase();
+if(image){const img = new Image(); img.src = image; $('icon').replaceChildren(img)}
+let started = performance.now();
+const clock = () => $('elapsed').textContent = ((performance.now()-started)/1000).toFixed(1)+' s';
+clock(); setInterval(clock,100);
+const send = m => window.ipc.postMessage(m);
+for(const id of ['retry','copy','logs','doctor']) $(id).onclick = () => send(id);
+window.stage = text => $('stage').textContent = text;
+window.problem = (text,hint) => {
+  document.title = 'Error Doctor';
+  $('launch').hidden = true; $('failure').hidden = false;
+  $('title').textContent = name + ' couldn’t start';
+  $('hint').textContent = hint; $('trace').textContent = text;
+  $('trace').scrollTop = $('trace').scrollHeight;
+};
+window.showChecks = rows => {
+  $('checks').replaceChildren(...rows.map(row=>{
+    const div=document.createElement('div'), key=document.createElement('b');
+    key.textContent = row.name; div.append(key,document.createTextNode(row.ok ? row.detail : row.hint));
+    if(!row.ok) div.className = 'missing';
+    return div;
+  }));
+};
+requestAnimationFrame(()=>send('paint'));
+</script>
+</html>

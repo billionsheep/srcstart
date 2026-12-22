@@ -313,7 +313,9 @@ impl Supervisor {
         if let Err(err) = result {
             service.shutdown()?;
             let text = tail(&log_file).unwrap_or_default();
-            let latest = text.rsplit("\n--- Starting ").next().unwrap_or("");
+            let latest = text
+                .rsplit_once(" ---\n")
+                .map_or(text.as_str(), |(_, lines)| lines);
             bail!("{err:#}\n{latest}");
         }
         Ok(service)

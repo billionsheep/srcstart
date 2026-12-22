@@ -4,7 +4,7 @@
 # ///
 import os
 import sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 class Runtime(BaseHTTPRequestHandler):
@@ -19,4 +19,4 @@ class Runtime(BaseHTTPRequestHandler):
         self.wfile.write(page.encode())
 
 
-HTTPServer(("127.0.0.1", int(os.environ["PORT"])), Runtime).serve_forever()
+ThreadingHTTPServer(("127.0.0.1", int(os.environ["PORT"])), Runtime).serve_forever()
