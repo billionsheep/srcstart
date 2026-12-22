@@ -41,7 +41,7 @@ Each milestone MUST end with:
 
 ---
 
-## [ ] M2 · Isolated Runtime Provisioner (`uv` / Node) & Zero-Orphan Process-Group Supervisor
+## [x] M2 · Isolated Runtime Provisioner (`uv` / Node) & Zero-Orphan Process-Group Supervisor
 
 - **Scope**:
   - Implement `srcstart_core::runtime`: isolated Python venv / PEP 723 execution via `uv` (sharing global cache, zero global `pip` mutation) and Node dependency check/install, plus local static loopback server for `StaticDir` apps.
@@ -50,7 +50,10 @@ Each milestone MUST end with:
 - **Hard Gate (`scripts/verify-m2.sh`)**:
   - Boot a multi-process fixture (parent Python/Node server that explicitly forks a child worker subprocess!), wait for HTTP healthcheck `200 OK`, intentionally occupy its primary sticky port in a parallel test to verify automatic fallback port injection, then trigger supervisor shutdown and assert via `ps`/`kill -0` and `lsof` that **BOTH parent AND grandchild PIDs are 100% gone within 2 seconds**.
   - Fault-injection tests for `srcstart doctor` verify accurate detection when a binary is missing from `PATH`.
-- **Evidence**: _Pending_
+- **Evidence** (2026-12-22, macOS 27.3 arm64)
+  - `scripts/verify-m2.sh` passed in 9.802 s. Release CLI 2,944,992 bytes, pre-GUI runner 648,160 bytes. All eight doctor checks passed. With only uv absent from PATH, only uv failed.
+  - Occupied 43702 → HTTP 200 on 43703. Parent 6555 and TERM-resistant worker 6557 were gone in 1,727.7 ms including `ps`, signal 0, group scan, `lsof` and socket checks. Restart on 43702 stopped in 180.2 ms.
+  - SIGKILL of the owner triggered guardian 6589 before restart. Killing both owner and guardian exercised signature-checked recovery of group 6630 on restart. Static (no child), PEP 723, Node, isolated uv venv and local offline npm dependency all passed. Forced startup failure rotated logs and left no run files. Windows Job Object runtime coverage belongs to the Windows CI job.
 
 ---
 
