@@ -128,11 +128,13 @@ Each milestone MUST end with:
 
 ---
 
-## [ ] M6 · Uncut 15-Second Real Screen Demo & Launch Kit (Only After M0–M5 Pass!)
+## [x] M6 · Native Mac recording, bilingual guides and release checks
 
-- **Scope**:
-  - Record an **authentic, uncut 15-second real macOS screen capture** (`docs/media/demo.gif` / release asset — keep repo media lightweight `< 3 MB`!) demonstrating: *Drag a Python/Node project into SrcStart -> native icon lands in macOS Dock in 1 second -> click Dock icon -> standalone native window opens cleanly -> close window -> 0 orphan processes*.
-  - Prepare concise, factual Show HN, Reddit (`r/SideProject`, `r/LocalLLaMA`, `r/macapps`, `r/Cursor`), X, and Bilibili/Douyin launch notes in `docs/LAUNCH_NOTES.md` (strictly factual, zero unverified claims).
-- **Hard Gate (`scripts/verify-m6.sh`)**:
-  - Verify Git repository total tracked size stays lightweight (`< 5 MB`), all markdown links resolve, and working tree is 100% clean for public release.
-- **Evidence**: _Pending_
+- **Scope** — Install CSV Lens from Studio, open the local Python service in its own window, run both calculations and close it. Record the live process and listener counts in one take. Include the [Auto-Doctor screenshot](media/auto-doctor.png), measured bilingual READMEs and [channel drafts](LAUNCH_NOTES.md).
+- **Hard gate** — `scripts/verify-m6.sh` checks the complete Git index under 5,000,000 bytes, GIF under 2,500,000 bytes, all local document links, anchors and images, the recording timeline and both READMEs. Run the background and native Mac regressions. The default mode requires a clean checkout before and after. `--staged` checks the exact candidate tree before committing.
+- **Evidence** (2026-12-22, macOS 27.3 arm64)
+  - A single ScreenCaptureKit stream captured Studio PID 54123 (window 36373), CSV Lens PID 54198 (window 36380) and the recorder's live monitor. The [GIF](media/demo.gif) uses the first 15 seconds of a 15.53 s take at normal speed, 1132×926, 300 frames, 2,280,870 bytes. Re-encoding the original matched every byte. The separate Auto-Doctor image is 83,627 bytes.
+  - Both CSV inputs matched the rendered totals, 42 hours and 168 orders. Cmd+W removed runner 54198, guardian 54202, Python 54203 and the listener on port 43606. Process, group, signal 0, `lsof`, socket and run-state checks finished in 541.6 ms. [Recorded observations and hashes](media/demo.json).
+  - The first `scripts/verify-m6.sh --staged` pass took 104.639 s including the original movie comparison and 22.283 s of background checks. CLI 5,009,840 bytes, runner 2,376,752 bytes. All 14 Rust tests passed. The port collision moved 43702 → 43703 and PIDs 55698 and 55700 disappeared in 1,711.9 ms. Offline restart returned HTTP 200 in 113.0 ms.
+  - WindowServer confirmed the test windows stayed below the desktop. Cmd+W exited in 189.0 ms with PIDs 56117, 56118, 56119 and 56122 gone. Studio reported zero JS errors. The cleanroom, relocated ZIP, strict signatures and mounted DMG passed. Cold entry to splash was 191.3 ms, still above the 80 ms target.
+  - The final index contains 103 paths totaling 2,856,475 bytes. The gate checked 61 relative references across 11 documents. In an isolated copy it rejected broken links, an invalid anchor, missing and truncated images, edited figures, a surviving listener and an oversized index.

@@ -1,53 +1,68 @@
 # SrcStart
 
-[简体中文](README.zh-CN.md) · [Architecture](docs/ARCHITECTURE.md) · [Test evidence](docs/ROADMAP.md)
+[简体中文](README.zh-CN.md) · **[Get a package](#packages)** · **[Build from source](#build-from-source)** · [Benchmarks](#measured-on-macos)
 
-Open a local web project from a desktop icon. SrcStart starts the server, shows it in the system WebView and shuts down the managed process tree when you close the window. A static site runs inside the launcher. Each installed app can open independently of Studio.
+**Run local Python and Node.js tools from a desktop icon.** The server starts when you open the app and the managed process tree stops when you close it. No terminal needed.
 
-## Try it
+![Studio installs CSV Lens, opens its native window, runs two local calculations and closes the Python server](docs/media/demo.gif)
 
-Build once from the repository root with Rust and Cargo. Keep `srcstart` and `srcstart-runner` in the same directory. Installing a project reuses the compiled runner.
+**One take on macOS, 15 seconds.** CSV Lens groups the rows in Python. The recorder’s bottom strip shows the test action and live `ps` and `lsof` readings. On close, 3 processes and 1 listener dropped to 0. [Recording data](docs/media/demo.json) · [Python source](recipes/csv-lens/app.py)
+
+## Get started
+
+| Use a package | Build from source |
+| --- | --- |
+| In **Releases → Assets**, choose the [package for your system](#packages) if available. No Rust toolchain is needed to install projects. | From a checkout, run `cargo build --release --locked --workspace`, then [start Studio](#build-from-source). |
+
+### Packages
+
+| System | File to look for | Open Studio | What an installed project gets |
+| --- | --- | --- | --- |
+| macOS | `srcstart-macos-arm64.dmg` or `srcstart-macos-x86_64.dmg` | Copy `SrcStart.app` from the disk image and open it | An ad-hoc signed `.app` in `~/Applications` |
+| Windows | `srcstart-windows-x86_64-setup.exe` | Run the per-user installer and open SrcStart from Start | A desktop `.lnk` with its own icon and runner |
+| Linux | `srcstart-linux-x86_64.AppImage` | Make it executable and run it with GTK and WebKitGTK 4.1 installed | A `.desktop` entry in the application menu |
+
+The [manual packaging workflow](.github/workflows/release.yml) produces build artifacts. If there are no release assets, use the source build below. For the CLI, keep `srcstart` beside `srcstart-runner` when extracting a Mac or Linux archive or downloading the Windows executables.
+
+### Build from source
+
+Install Rust and the build tools for your platform. Use Xcode Command Line Tools on macOS, MSVC and WebView2 on Windows, or the [GTK and WebKit development packages](.github/workflows/ci.yml) on Linux.
 
 ```sh
 cargo build --release --locked --workspace
 ./target/release/srcstart
 ```
 
-In Studio, drop a folder or file, paste a GitHub repository URL, or install **Paper** from Recipes. Open Paper, type a note, close the window and reopen it. Try **CSV Lens** for a local Python chart or **JSON Tidy** for a PEP 723 formatter.
+On Windows, start `target\release\srcstart.exe`. On macOS, `./target/release/srcstart studio --bundle ./SrcStart.app` also builds a Finder-ready manager from the existing binaries.
 
-**Reveal** finds the installed launcher in your file manager. On macOS, drag it from Finder to the Dock. **Update** refreshes a managed Git checkout. **Pack** exports a local Mac project to a ZIP archive.
+### Try a local Python app
 
-| System | Build and runtime | Installed project |
-| --- | --- | --- |
-| macOS | Xcode Command Line Tools and WKWebView | Ad-hoc signed `.app` in `~/Applications` |
-| Windows | MSVC build tools and WebView2 | Desktop `.lnk` with an app icon and a private runner |
-| Linux | GTK and WebKitGTK 4.1, including development packages when building | `.desktop` in `~/.local/share/applications` |
+- With Python installed, open **Recipes → CSV Lens → Install**. The recipe ships with Studio and uses the Python standard library.
+- Choose **Open**, then **Analyze CSV**. Switch samples and run it again. Close the CSV Lens window and watch Studio return to **Stopped**.
+- Choose **Reveal** to locate the launcher. On macOS you can drag the app from Finder into the Dock. It opens independently even after you quit Studio.
 
-Use the [CI dependency list](.github/workflows/ci.yml) for Ubuntu. The [manual build](.github/workflows/release.yml) collects Mac disk images and archives, Windows executables and a per-user installer, and a Linux archive and AppImage. The AppImage uses the host’s WebKitGTK.
+For your own project, drop a folder or script into Studio or paste a GitHub repository URL. **Update** refreshes managed Git checkouts. **Pack** exports local Mac projects. **JSON Tidy** is another built-in Python app, using a PEP 723 script and `uv`.
 
-## Use the CLI
+## Which tool fits?
 
-With the release directory on `PATH`, try these commands from the checkout.
+| Tool | Starting point | Who runs the backend? | When you finish |
+| --- | --- | --- | --- |
+| **SrcStart** | Local Python, Node.js or static project, GitHub repository or recipe | The app’s runner prepares its environment, picks a loopback port and waits for HTTP | Closing the app window stops its supervised processes |
+| [Pake](https://pake.run/blog/local-html-desktop-app) | A URL, local HTML or built static files | A localhost URL expects a separately running server. Static output can be embedded. | Closing the wrapper leaves an external server under its own management |
+| [Pinokio](https://desktop.pinokio.co/docs/) | A managed workspace with install and launch scripts | Scripts can set up environments, allocate ports and run persistent services | The launcher or a script can stop a service independently of its page |
+| Terminal | Your command and browser | You choose the environment, port and process supervisor | You stop the command and any remaining workers |
+
+## Run your own project
+
+Add the release directory to `PATH` to use the CLI. From the checkout, inspect a fixture and try its window before installing anything.
 
 ```sh
 srcstart doctor
 srcstart inspect fixtures/py-http-tool
 srcstart run fixtures/py-http-tool
-srcstart install recipe:paper
-srcstart list
-# In Studio, open Paper, then close Paper and Studio.
-srcstart studio
-srcstart logs paper
-srcstart uninstall paper --purge-data
 ```
 
-To run a server in a terminal, use `srcstart serve fixtures/py-http-tool` and `srcstart stop py-http-tool` in another terminal. For a repository, use `srcstart install https://github.com/owner/repo` with a real owner and project, then `srcstart update <id>`. Updates and removal of managed checkouts stop if local changes are present.
-
-- **Python** uses the system interpreter for plain scripts and `uv` for PEP 723 scripts and managed projects. Detection covers Streamlit, Gradio, FastAPI and Flask. An initialized project environment can restart offline without uv resolving packages again when the framework, `requirements.txt`, `pyproject.toml` and `uv.lock` are unchanged. Single-file PEP 723 scripts use uv’s separate script cache.
-- **Node.js** projects can use a server script, Vite, Next.js, Astro or a package start or dev script. Install Node and the package manager selected by the lockfile. Projects with dependencies run from an isolated working copy.
-- **Static sites** need an `index.html` or an HTML file. The preferred loopback port is derived from the app ID. If it is occupied, the app gets another port and the browser origin changes.
-
-For a custom backend, place `srcstart.toml` at the project root. The command must serve HTTP on the assigned port. SrcStart passes `HOST` and `PORT` and expands `{PORT}` in arguments.
+`inspect` reads the files without running project code. Detection covers Streamlit, Gradio, FastAPI, Flask, PEP 723, Vite, Next.js, Astro, Node.js server scripts and static sites. For a different command, put [a manifest](docs/ARCHITECTURE.md) named `srcstart.toml` in the project root. Your service should bind to the supplied `HOST` and `PORT`.
 
 ```toml
 name = "Local dashboard"
@@ -55,15 +70,36 @@ command = ["node", "server.mjs", "--port", "{PORT}"]
 healthcheck_path = "/"
 ```
 
-## Data and portable apps
+| Task | Command |
+| --- | --- |
+| Install a local project or a recipe | `srcstart install ./my-tool` or `srcstart install recipe:csv-lens` |
+| Install a Git repository | `srcstart install https://github.com/owner/repo` with the actual owner and repository |
+| Find an app ID and refresh a managed checkout | `srcstart list` then `srcstart update <id>` |
+| Run in a terminal and stop from another | `srcstart serve ./my-tool` then `srcstart stop <id>` |
+| Inspect a failed launch | `srcstart logs <id>` or **Error Doctor → Retry** after fixing the cause |
+| Export a Mac app with its source | `srcstart pack ./my-tool -o MyTool.zip` |
+| Remove a launcher and its managed environment | `srcstart uninstall <id>` |
+| Also remove app data, web storage and logs | `srcstart uninstall <id> --purge-data` |
 
-Local installs reference the original project directory. Keep it in place. Managed clones, environments, logs and app data live under `~/.srcstart`. Set absolute `SRCSTART_HOME` and `SRCSTART_APPS_DIR` paths to change the data and launcher directories. WebKit also manages per-app browser storage on macOS.
+<details>
+<summary>Auto-Doctor checks installed tools, WebView, loopback and disk space</summary>
 
-Close an app before removing it. `srcstart uninstall <id>` removes its launcher, registration, managed checkout and environment. Add `--purge-data` to clear its stored data, browser profile and logs. The original local project stays in place.
+![Auto-Doctor in Studio after the recording](docs/media/auto-doctor.png)
 
-On macOS, `srcstart pack fixtures/py-http-tool -o Counter.zip` embeds the source and runner. The recipient still needs the project's runtimes. Review the archive before sharing. The signature is ad hoc. Run trusted code only, since project commands and dependency installers run with your account’s permissions.
+</details>
+
+## Design Tradeoffs (Honest Notes)
+
+- **A launcher stays small by reusing the machine.** SrcStart uses the system WebView. Plain Python scripts need Python. Managed Python projects need `uv` for setup, and Node projects need their runtime and package manager. First use may download dependencies. Static sites run inside the runner.
+- **Offline restart depends on an intact environment.** Unchanged `requirements.txt`, `pyproject.toml`, `uv.lock` and framework let SrcStart reuse a prepared virtual environment without invoking uv. PEP 723 uses uv’s script cache. A project can still make network requests of its own.
+- **Port fallback changes browser storage.** The preferred loopback port is stable for an app ID. If occupied, a different port means a different web origin. Keep important app files under `SRCSTART_DATA_DIR`.
+- **Local installs point to your source.** Moving it breaks the launcher. A Mac ZIP embeds source and runner, so check the contents before sharing. The recipient still needs the runtimes. Mac signatures are ad hoc and the build is not notarized.
+- **Run code you trust.** Project commands and package installers run with your user permissions. Isolation separates dependencies. It does not confine arbitrary code. Closing a window reaps the managed process group or Windows Job. A process that deliberately detaches may escape it.
+- **You control deletion.** Close the app before updating or removing it. A modified managed checkout blocks replacement and removal. Local project files stay in place. `SRCSTART_HOME` and `SRCSTART_APPS_DIR` override the default state directory (`~/.srcstart`) and launcher directory. macOS also keeps WebKit storage per app.
 
 ## Measured on macOS
+
+These local install times include signing. Launching a project and downloading its dependencies take additional time. The native splash still misses the cold-start target. The [test record](docs/ROADMAP.md) includes cold-start results, framework runs and platform coverage. Windows native execution still needs confirmation on a Windows host.
 
 <!-- measured:start -->
 2026-12-22 · macOS 27.3 · arm64 · release · [Raw measurements](docs/benchmarks/m5.5-macos-arm64.json)
@@ -103,14 +139,12 @@ patterns	CSS Patterns	https://github.com/LeaVerou/css3patterns
 ```
 <!-- measured:end -->
 
-## Reproduce the checks
+## Verify
 
-For local macOS checks that leave the desktop alone, run `scripts/verify-background.sh`. It checks formatting, Clippy, unit tests, signed bundles, real servers, port conflicts and process cleanup.
+Run these checks on macOS with Xcode Command Line Tools, Rust, Git, Python, uv, Node.js and npm. The native checks need a graphical session. The packaging checks download a checksum-verified copy of actionlint if needed. The final gate also needs the Python packages `markdown-it-py` and `Pillow`.
 
-The complete `scripts/verify-m5.5.sh` gate checks native windows below the desktop and dispatches menu actions inside the test process. Run it in a macOS GUI session or a CI runner with Python, uv, Node.js, npm and Git. Each gate uses a new directory under `.srcstart-test-home`. The script checks both READMEs against the dated samples and writes fresh measurements to the test directory. Use `scripts/verify-m5.5.sh --record` on arm64 to refresh the published data.
+- `scripts/verify-background.sh` checks the Rust workspace, signed installs, offline reuse, port conflicts and process cleanup without opening windows.
+- `scripts/verify-m5.5.sh` also exercises native windows below the Mac desktop, Studio actions, storage, portable apps and packaging. Set `SRCSTART_VERIFY_FRAMEWORKS=1` to include registry-backed FastAPI, Flask and Vite. On arm64, use `--record` to refresh the benchmark snapshot.
+- `scripts/verify-m6.sh` checks the clean checkout, linked files, demo and native lifecycle. See [reproduction instructions](docs/LAUNCH_NOTES.md#reproducing-the-recording) for the recording tools.
 
-Set `SRCSTART_VERIFY_FRAMEWORKS=1` for additional FastAPI, Flask and Vite windows backed by real registry downloads. The first gate run also downloads and checks the pinned actionlint archive if actionlint is missing.
-
-## License
-
-MIT
+[Architecture](docs/ARCHITECTURE.md) · [Roadmap and evidence](docs/ROADMAP.md) · [Agent skill](skills/srcstart/SKILL.md) · [MIT](Cargo.toml)

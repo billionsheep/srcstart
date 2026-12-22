@@ -4,6 +4,7 @@ import json
 import re
 import statistics
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from system_checks import preferred, root
 
 snapshot = Path("docs/benchmarks/m5.5-macos-arm64.json")
@@ -60,6 +61,21 @@ def validate(data):
     assert min(data["close_ms"].values()) > 0
 
 
+def recording_claims(zh):
+    proof = json.loads(Path("docs/media/demo.json").read_text())
+    rows = proof["observations"]
+    seconds, remainder = divmod(proof["gif"]["duration_ms"], 1000)
+    assert seconds > 0 and not remainder
+    live = max(len(row["pids"]) for row in rows)
+    bound = max(len(row["listeners"]) for row in rows)
+    assert live >= 2 and bound == 1 and rows[-1]["pids"] == rows[-1]["listeners"] == []
+    if zh:
+        return (f"**macOS 真机实录，{seconds} 秒一镜到底。**",
+                f"关窗后，{live} 个受管进程和 {bound} 个监听端口全部归零。")
+    return (f"**One take on macOS, {seconds} seconds.**",
+            f"On close, {live} processes and {bound} listener dropped to 0.")
+
+
 def check_docs(record=False):
     actual = json.loads((root / "measurements.json").read_text())
     validate(actual)
@@ -76,20 +92,32 @@ def check_docs(record=False):
         assert text.count(start) == text.count(end) == 1
         before, rest = text.split(start)
         _, after = rest.split(end)
-        reference = render(saved, path.name != "README.md")
+        zh = path.name != "README.md"
+        reference = render(saved, zh)
         if record:
             path.write_text(before + reference + after)
         assert reference in path.read_text(), f"benchmark or CLI transcript mismatch in {path}"
-        # Protocol names, architecture identifiers and local paths are not measurements.
+        heading = "设计取舍（诚实说明）" if zh else "Design Tradeoffs (Honest Notes)"
+        for item in ("## " + heading, "docs/media/demo.gif", "docs/media/auto-doctor.png",
+                     "[Pake]", "[Pinokio]", "手敲终端" if zh else "Terminal",
+                     "srcstart-macos-arm64.dmg", "srcstart-macos-x86_64.dmg",
+                     "srcstart-windows-x86_64-setup.exe", "srcstart-linux-x86_64.AppImage"):
+            assert item in before, f"{path} is missing {item}"
         prose = re.sub(r'\]\([^)]+\)', ']', before + after)
+        for claim in recording_claims(zh):
+            assert prose.count(claim) == 1, f"{path} must match the recording: {claim}"
+            prose = prose.replace(claim, "")
+        # Protocol names, architecture identifiers and local paths are not measurements.
         for name in ("WebView2", "WebKitGTK 4.1", "PEP 723", "127.0.0.1", "x86_64",
-                     "arm64", "scripts/verify-m5.5.sh", "scripts/verify-m5.sh", "SRCSTART_VERIFY_FRAMEWORKS=1"):
+                     "arm64", "scripts/verify-m5.5.sh", "scripts/verify-m5.sh", "scripts/verify-m6.sh",
+                     "SRCSTART_VERIFY_FRAMEWORKS=1"):
             prose = prose.replace(name, "")
         assert not re.search(r"\d", prose), f"untracked numeric claim in {path}"
         for link in re.findall(r'\]\(([^)]+)\)', path.read_text()):
-            if not link.startswith(("https://", "#")):
-                assert Path(link).exists(), link
-        print(f"{path} matches {saved['date']} measurements and live CLI output")
+            target = urlsplit(link)
+            if not target.scheme and target.path:
+                assert Path(unquote(target.path)).exists(), link
+        print(f"{path} matches the recording, {saved['date']} measurements and live CLI output")
     print("Fresh measurements:", root / "measurements.json")
 
 

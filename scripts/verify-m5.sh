@@ -25,9 +25,8 @@ else
 fi
 "$lint" .github/workflows/*.yml
 for script in scripts/*.sh; do bash -n "$script"; done
-cargo fmt --all --check
-cargo clippy --workspace --locked --all-targets -- -D warnings
-for n in 0 1 2 3 4; do
+scripts/verify-background.sh
+for n in 3 4; do
   echo "=== M$n regression ==="
   "scripts/verify-m$n.sh"
 done

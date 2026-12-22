@@ -1,0 +1,135 @@
+{
+  "studio_pid": 54123,
+  "studio_window": 36373,
+  "runner_pid": 54198,
+  "runner_window": 36380,
+  "pids": [
+    54198,
+    54202,
+    54203
+  ],
+  "python_pid": 54203,
+  "port": 43606,
+  "close_and_check_ms": 541.6,
+  "observations": [
+    {
+      "seconds": 0,
+      "action": "Recipes  /  CSV Lens",
+      "pids": [],
+      "listeners": []
+    },
+    {
+      "seconds": 2.205,
+      "action": "Install CSV Lens",
+      "pids": [],
+      "listeners": []
+    },
+    {
+      "seconds": 4.34,
+      "action": "Open CSV Lens",
+      "pids": [],
+      "listeners": []
+    },
+    {
+      "seconds": 4.601,
+      "action": "Open CSV Lens",
+      "pids": [
+        54198,
+        54202,
+        54203
+      ],
+      "listeners": [
+        54203
+      ]
+    },
+    {
+      "seconds": 7.044,
+      "action": "Analyze CSV",
+      "pids": [
+        54198,
+        54202,
+        54203
+      ],
+      "listeners": [
+        54203
+      ]
+    },
+    {
+      "seconds": 9.059,
+      "action": "Next sample",
+      "pids": [
+        54198,
+        54202,
+        54203
+      ],
+      "listeners": [
+        54203
+      ]
+    },
+    {
+      "seconds": 10.042,
+      "action": "Analyze CSV",
+      "pids": [
+        54198,
+        54202,
+        54203
+      ],
+      "listeners": [
+        54203
+      ]
+    },
+    {
+      "seconds": 11.948,
+      "action": "⌘W   Close window",
+      "pids": [
+        54198,
+        54202,
+        54203
+      ],
+      "listeners": [
+        54203
+      ]
+    },
+    {
+      "seconds": 12.08,
+      "action": "⌘W   Close window",
+      "pids": [
+        54198,
+        54202,
+        54203
+      ],
+      "listeners": []
+    },
+    {
+      "seconds": 12.21,
+      "action": "⌘W   Close window",
+      "pids": [],
+      "listeners": []
+    },
+    {
+      "seconds": 12.478,
+      "action": "Window closed",
+      "pids": [],
+      "listeners": []
+    }
+  ],
+  "date": "2026-12-22",
+  "macos": "27.3",
+  "capture": "ScreenCaptureKit SCStream + SCRecordingOutput",
+  "source_seconds": 15.53,
+  "source_sha256": "934f754bc8e5ce25e65498c6e1443f68bd0e56534736123efe67ef004c41786e",
+  "gif_sha256": "91dd9172143b758af372de997c3aef27ae955b7581caf0417d0b27d5c1e7116e",
+  "gif_bytes": 2280870,
+  "doctor_sha256": "c06b0d84d759d6ddaef4edf33964bcfcd31f108cf326d293337f0688f02ab25c",
+  "recipe_sha256": "bcbf3ce63426e4b81d295c779a4cfcb4057fa7c36e1cd244ab98c1a50f3f6b48",
+  "gif": {
+    "width": 1132,
+    "height": 926,
+    "frames": 300,
+    "duration_ms": 15000
+  },
+  "chart_totals": {
+    "hours": 42,
+    "orders": 168
+  }
+}
