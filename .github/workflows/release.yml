@@ -1,0 +1,9 @@
+name: Build release artifacts
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  packages:
+    uses: ./.github/workflows/ci.yml
+    with:
+      artifacts: true

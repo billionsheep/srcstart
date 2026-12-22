@@ -75,7 +75,7 @@ class Window:
         print(f'{name}: {data["title"]} {data["url"]}')
         return data
 
-    def rendered(self, app_id, title, name="page"):
+    def wait_loaded(self, app_id):
         healthy = self.event("healthy")["data"]
         rec = state(app_id)
         assert rec["owner_pid"] == self.proc.pid
@@ -83,6 +83,10 @@ class Window:
         assert request(rec["port"])[0] == 200
         wait_for(lambda: any(e["event"] == "loaded" and e["data"] == healthy for e in self.trace()),
                  proc=self.proc)
+        return healthy
+
+    def rendered(self, app_id, title, name="page"):
+        healthy = self.wait_loaded(app_id)
         for attempt in range(4):
             time.sleep(0.15)
             page = self.capture(name if attempt == 0 else name + str(attempt))

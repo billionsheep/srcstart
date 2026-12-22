@@ -222,3 +222,59 @@ pub fn choose_project() -> Option<String> {
     }
     Some(panel.URL()?.path()?.to_string())
 }
+
+/// WKWebsiteDataStore operations are asynchronous and must run in this app's
+/// bundle context. Pump the main run loop until WebKit confirms removal.
+pub fn remove_store(id: [u8; 16]) -> Result<()> {
+    use anyhow::ensure;
+    use objc2_foundation::{NSDate, NSRunLoop};
+    use std::{
+        sync::mpsc,
+        time::{Duration, Instant},
+    };
+    use wry::WebViewExtDarwin;
+
+    fn wait<T>(rx: mpsc::Receiver<T>) -> Result<T> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let main = NSRunLoop::currentRunLoop();
+        loop {
+            if let Ok(reply) = rx.try_recv() {
+                return Ok(reply);
+            }
+            ensure!(
+                Instant::now() < deadline,
+                "timed out waiting for WebKit website data"
+            );
+            main.runUntilDate(&NSDate::dateWithTimeIntervalSinceNow(0.015));
+        }
+    }
+    fn stores() -> Result<Vec<[u8; 16]>> {
+        let (tx, rx) = mpsc::channel();
+        WebView::fetch_data_store_identifiers(move |ids| {
+            let _ = tx.send(ids);
+        })?;
+        wait(rx)
+    }
+    ensure!(
+        objc2::available!(macos = 14.0),
+        "custom data stores require macOS 14 or later"
+    );
+    let mtm = MainThreadMarker::new().context("missing main thread")?;
+    let _app = NSApplication::sharedApplication(mtm);
+    // Initialize WebKit's main run loop before asking its storage worker to
+    // dispatch a callback. No WebView has been created in this helper.
+    // SAFETY: this main-thread-only constructor creates an in-memory store.
+    let _bootstrap = unsafe { objc2_web_kit::WKWebsiteDataStore::nonPersistentDataStore(mtm) };
+    if stores()?.contains(&id) {
+        let (tx, rx) = mpsc::channel();
+        WebView::remove_data_store(&id, move |result| {
+            let _ = tx.send(result);
+        });
+        wait(rx)??;
+        ensure!(
+            !stores()?.contains(&id),
+            "WebKit retained this app's profile"
+        );
+    }
+    Ok(())
+}

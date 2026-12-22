@@ -93,7 +93,7 @@ Each milestone MUST end with:
 
 ---
 
-## [ ] M5 · Cross-Platform CI (`.github/workflows`) & Fresh-User Cleanroom Audit
+## [x] M5 · Cross-Platform CI (`.github/workflows`) & Fresh-User Cleanroom Audit
 
 - **Scope**:
   - Add `.github/workflows/ci.yml` and `.github/workflows/release.yml` building & testing macOS (`aarch64` + `x86_64` `.dmg`/`.tar.gz`), Windows (`x86_64` `.exe`/installer), and Linux (`x86_64` `.tar.gz`/`.AppImage`).
@@ -101,7 +101,14 @@ Each milestone MUST end with:
   - Polish [README.md](../README.md) and [README.zh-CN.md](../README.zh-CN.md) with real benchmark numbers (measured binary size in MB, measured `.app` packaging latency in ms, measured idle RAM, exact CLI outputs).
 - **Hard Gate (`scripts/verify-m5.sh`)**:
   - All workspace unit + E2E tests pass, clippy clean (`cargo clippy --workspace -- -D warnings`), `cargo fmt --check` clean, and every single numeric claim in README matches measured output.
-- **Evidence**: _Pending_
+- **Evidence** (2026-12-22, macOS 27.3 arm64)
+  - `scripts/verify-m5.sh` passed in 112.337 s, including M0–M4, 13 workspace tests, fmt, Clippy with all targets and warnings denied, actionlint, the fresh profile audit, DMG mount and both README checks. Release CLI 4,938,512 bytes, runner 2,323,184 bytes. [Raw samples and CLI output](benchmarks/m5-macos-arm64.json).
+  - All 12 signed local installs took 95.84–104.16 ms. Medians were 101.95 ms static, 99.44 ms Python, 99.52 ms PEP 723 and 101.67 ms Node. Idle static runner RSS was 95,824 KiB before screenshots, excluding WebKit helpers. Entry to visible splash took 179.4 ms, HTML 469.1 ms. The M3 cold-start target of 80 ms remains open.
+  - Real WKWebView storage on port 43334 survived restart and ordinary uninstall. Purge cleared installed and direct-run profiles. Window 18795 exited in 493.4 ms with PIDs 18796, 18797, 18800 and port 43702 gone. PEP 723 and Node closed in 498.3 and 498.4 ms. Error Doctor rendered. The relocated 1,159,244-byte archive launched on 43135 and its signature survived launch. Purge left no managed files or launchers.
+  - Follow-up checks exercised the installed portable source after relocation and verified both the original project and exported signature survived purge. Registry-backed FastAPI, Flask and Vite rendered with isolated dependencies in 9.36, 5.08 and 20.93 s. No workers or listeners survived. `scripts/verify-background.sh` passed separately in 19.962 s without opening windows, including 43702 → 43703 and a TERM-resistant worker reaped in 1,745.5 ms.
+  - Both Mac architectures passed strict signing, read-only DMG mount, CLI execution and byte-for-byte archive extraction. DMGs were 3,682,613 bytes arm64 and 3,990,541 bytes x86_64. The Intel build passed the workspace tests and cleanroom under Rosetta on Apple silicon.
+  - Ubuntu 24.04 x86_64 userspace under Rosetta in a Linux VM passed check, Clippy, 13 tests and the release build (181 s, CLI 4,413,888 bytes, runner 2,263,792 bytes). WebKitGTK on Xvfb rendered nonblank pixels. Closing via Openbox removed PIDs 263, 272, 277 and port 43703. The 3,484,152-byte AppImage installed a real desktop launcher. GIO opened it on 43334, and PID 373 and its listener disappeared on close. The 2,774,162-byte tarball also ran successfully.
+  - Windows x86_64 MSVC all-target Clippy passed. A separate GNU LLVM cross-link produced PE32+ console and GUI executables (3,716,608 and 1,645,568 bytes). Both PowerShell scripts parsed, and the window observer compiled. Native Windows WebView2, Job Object and installer runs still require the Windows runner. GitHub Actions were not triggered.
 
 ---
 

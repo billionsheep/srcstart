@@ -250,10 +250,47 @@ pub fn update(paths: &Paths, id: &str) -> Result<AppManifest> {
     result
 }
 
+#[cfg(target_os = "macos")]
+fn clear_web_profiles(paths: &Paths, app: &AppManifest) -> Result<()> {
+    // WKWebsiteDataStore identifiers are scoped to the calling app. A project
+    // opened with "run" can have a second profile in the standalone runner.
+    let web = paths.home.join("web").join(&app.id);
+    let clear = |cmd: &mut Command| -> Result<()> {
+        let result = cmd.output()?;
+        ensure!(
+            result.status.success(),
+            "WebKit cleanup failed ({}): {}",
+            result.status,
+            String::from_utf8_lossy(&result.stderr)
+        );
+        Ok(())
+    };
+    if web.join("wk-store").exists() {
+        bundle::verify_ownership(paths, app)?;
+        let signature = Command::new("/usr/bin/codesign")
+            .args(["--verify", "--deep", "--strict"])
+            .arg(bundle::destination(paths, app))
+            .status()?;
+        ensure!(
+            signature.success(),
+            "invalid app signature, refusing to launch a data cleanup helper"
+        );
+        clear(Command::new(bundle::executable(paths, app)).arg("--clear-web-store"))?;
+    }
+    if web.join("wk-direct").exists() {
+        clear(Command::new(bundle::runner()?).args(["--clear-web-store", &app.id]))?;
+    }
+    Ok(())
+}
+
 pub fn uninstall(paths: &Paths, id: &str, purge: bool) -> Result<()> {
     validate_id(id)?;
     let app = inactive(paths, id)?;
     let owned = managed(paths, &app)?;
+    #[cfg(target_os = "macos")]
+    if purge {
+        clear_web_profiles(paths, &app)?;
+    }
     bundle::uninstall(paths, id)?;
     if let Some((_, root, marker)) = owned {
         fs::remove_dir_all(root)?;

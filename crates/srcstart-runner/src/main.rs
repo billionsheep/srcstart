@@ -111,7 +111,23 @@ fn main() -> Result<()> {
     if supervisor::dispatch_guard()? {
         return Ok(());
     }
+    #[cfg(target_os = "macos")]
+    if env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--clear-web-store")
+    {
+        let id = match env::args().nth(2) {
+            Some(id) => {
+                srcstart_core::manifest::validate_id(&id)?;
+                id
+            }
+            None => load_app(None, &resources()?)?.id,
+        };
+        return mac::remove_store(store_id(&Paths::discover()?, &id));
+    }
     let (target, mut probe) = options(start)?;
+    #[cfg(target_os = "macos")]
+    let direct = target.is_some();
     let resources = resources()?;
     let app = load_app(target, &resources)?;
     let paths = Paths::discover()?;
@@ -192,6 +208,15 @@ fn main() -> Result<()> {
         }
     };
     let web = build_webview(builder, &window)?;
+    #[cfg(target_os = "macos")]
+    if (!probe.active() || env::var_os("SRCSTART_TEST_PERSIST").is_some())
+        && objc2::available!(macos = 14.0)
+    {
+        let web_dir = paths.home.join("web").join(&app.id);
+        std::fs::create_dir_all(&web_dir)?;
+        let marker = if direct { "wk-direct" } else { "wk-store" };
+        std::fs::write(web_dir.join(marker), store_id(&paths, &app.id))?;
+    }
     #[cfg(target_os = "macos")]
     if let Some(first) = &first {
         first.attach(&window);

@@ -250,7 +250,7 @@ fn publish(paths: &Paths, app: &AppManifest, replace: bool) -> Result<PathBuf> {
     Ok(dest)
 }
 
-fn verify_ownership(paths: &Paths, app: &AppManifest) -> Result<()> {
+pub(crate) fn verify_ownership(paths: &Paths, app: &AppManifest) -> Result<()> {
     let bundle = payload(paths, app);
     let manifest = if cfg!(target_os = "macos") {
         bundle.join("Contents/Resources/app.toml")

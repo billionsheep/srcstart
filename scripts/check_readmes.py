@@ -1,0 +1,99 @@
+"""Reproduce the published tables from dated raw samples. Never rewrite them in CI."""
+import argparse
+import json
+import re
+import statistics
+from pathlib import Path
+from system_checks import preferred, root
+
+snapshot = Path("docs/benchmarks/m5-macos-arm64.json")
+start = "<!-- measured:start -->"
+end = "<!-- measured:end -->"
+
+
+def render(data, zh):
+    def label(en, cn):
+        return cn if zh else en
+
+    installs = data["install_ms"]
+    size = data["bytes"]
+    rss = statistics.median(data["idle_rss_kib"]) / 1024
+    rows = [
+        ("`srcstart` " + label("with Studio", "含 Studio"), f'{size["srcstart"] / 1e6:.3f} MB'),
+        ("`srcstart-runner`", f'{size["srcstart-runner"] / 1e6:.3f} MB'),
+        (label("Idle runner RSS", "静态页面空闲时的运行器 RSS"), f"{rss:.1f} MiB"),
+        (label("Entry to visible native window", "进程入口到原生窗口可见"), f'{data["native_ms"]:.1f} ms'),
+        (label("Entry to first HTML frame", "进程入口到 HTML 首帧"), f'{data["html_ms"]:.1f} ms'),
+        (label("Static origin after restart", "静态应用重启后的地址"), f'`http://127.0.0.1:{data["sticky_port"]}/`'),
+    ]
+    rows.extend((label("Signed install", "签名安装") + f" · `{name}`", f"{statistics.median(ms):.1f} ms")
+                for name, ms in installs.items())
+    rows.extend((label("Close to runner exit", "关窗到运行器退出") + f" · `{name}`", f"{ms:.1f} ms")
+                for name, ms in data["close_ms"].items())
+    platform = f'{data["date"]} · macOS {data["macos"]} · {data["arch"]} · release'
+    header = label("| Measurement | Result |", "| 测量项目 | 实测结果 |")
+    table = [header, "| --- | ---: |"] + [f"| {key} | {value} |" for key, value in rows]
+    n = len(next(iter(installs.values())))
+    k = len(data["idle_rss_kib"])
+    method = label(
+        f"Install times are medians of {n} local runs per fixture, including signing. "
+        f"Idle RSS is the median of {k} `ps` samples of the static app’s runner before screenshot capture. "
+        "Separate WebKit processes are excluded. Each close was followed by process and listener checks.",
+        f"每个本地样例签名安装 {n} 次，取中位数。静态页面加载后、截图前，用 `ps` 采集运行器 RSS "
+        f"{k} 次，取中位数，不含独立 WebKit 进程。每次关窗后都复查了进程和监听端口。")
+    link = label("Raw measurements", "原始测量记录")
+    transcript = ["```text", "$ srcstart --version", data["version"], "$ srcstart recipes",
+                  *data["recipes"], "```"]
+    return "\n".join([start, f"{platform} · [{link}]({snapshot})", "", *table, "", method, "",
+                      *transcript, end])
+
+
+def validate(data):
+    assert set(data["install_ms"]) == {"static-hello", "py-http-tool", "py-uv-pep723", "node-web-tool"}
+    for samples in data["install_ms"].values():
+        assert len(samples) == 3 and all(0 < ms < 2000 for ms in samples)
+    assert data["sticky_port"] == preferred("static-hello")
+    assert len(data["idle_rss_kib"]) == 5 and min(data["idle_rss_kib"]) > 0
+    assert min(data["bytes"].values()) > 0
+    assert 0 < data["native_ms"] <= data["html_ms"]
+    assert set(data["close_ms"]) == set(data["install_ms"]) - {"static-hello"}
+    assert min(data["close_ms"].values()) > 0
+
+
+def check_docs(record=False):
+    actual = json.loads((root / "measurements.json").read_text())
+    validate(actual)
+    if record:
+        assert actual["arch"] == "arm64", "record the published snapshot on Apple silicon"
+        snapshot.parent.mkdir(parents=True, exist_ok=True)
+        snapshot.write_text(json.dumps(actual, indent=2, ensure_ascii=False) + "\n")
+    saved = json.loads(snapshot.read_text())
+    validate(saved)
+    for key in ("version", "recipes", "sticky_port"):
+        assert actual[key] == saved[key], f"update the dated evidence for {key}"
+    for path in [Path("README.md"), Path("README.zh-CN.md")]:
+        text = path.read_text()
+        assert text.count(start) == text.count(end) == 1
+        before, rest = text.split(start)
+        _, after = rest.split(end)
+        reference = render(saved, path.name != "README.md")
+        if record:
+            path.write_text(before + reference + after)
+        assert reference in path.read_text(), f"benchmark or CLI transcript mismatch in {path}"
+        # Protocol names, architecture identifiers and local paths are not measurements.
+        prose = re.sub(r'\]\([^)]+\)', ']', before + after)
+        for name in ("WebView2", "WebKitGTK 4.1", "PEP 723", "127.0.0.1", "x86_64",
+                     "arm64", "scripts/verify-m5.sh", "SRCSTART_VERIFY_FRAMEWORKS=1"):
+            prose = prose.replace(name, "")
+        assert not re.search(r"\d", prose), f"untracked numeric claim in {path}"
+        for link in re.findall(r'\]\(([^)]+)\)', path.read_text()):
+            if not link.startswith(("https://", "#")):
+                assert Path(link).exists(), link
+        print(f"{path} matches {saved['date']} measurements and live CLI output")
+    print("Fresh measurements:", root / "measurements.json")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--record", action="store_true")
+    check_docs(parser.parse_args().record)

@@ -25,6 +25,18 @@ pub fn user_path() -> Result<std::ffi::OsString> {
 }
 
 fn command(program: &str, root: &Path) -> Result<Command> {
+    // Windows does not apply PATHEXT when CreateProcess searches for an
+    // executable. Node installers commonly provide npm.cmd alongside node.exe.
+    #[cfg(windows)]
+    let program = if matches!(program, "npm" | "pnpm" | "yarn") {
+        env::split_paths(&user_path()?)
+            .filter(|dir| dir.is_absolute())
+            .flat_map(|dir| ["exe", "cmd"].map(|ext| dir.join(format!("{program}.{ext}"))))
+            .find(|path| path.is_file())
+            .with_context(|| format!("{program} missing from PATH"))?
+    } else {
+        PathBuf::from(program)
+    };
     let mut cmd = Command::new(program);
     cmd.current_dir(root)
         .env("PATH", user_path()?)

@@ -8,7 +8,9 @@ export SRCSTART_HOME="$TEST_ROOT/home" SRCSTART_APPS_DIR="$TEST_ROOT/Application
 export PYTHONDONTWRITEBYTECODE=1 UV_PYTHON_DOWNLOADS=never
 export CARGO_TARGET_DIR="$PWD/target"
 export PATH="$CARGO_TARGET_DIR/release:$PATH"
-mkdir -p "$SRCSTART_HOME" "$SRCSTART_APPS_DIR"
+mkdir -p "$SRCSTART_HOME" "$SRCSTART_APPS_DIR" "$TEST_ROOT/profile"
+export CFFIXED_USER_HOME="$TEST_ROOT/profile"
+export npm_config_cache="$TEST_ROOT/npm-cache"
 echo "$1 sandbox: $TEST_ROOT"
 started=$(python3 -c 'import time;print(time.time())')
 workspace_checks() {

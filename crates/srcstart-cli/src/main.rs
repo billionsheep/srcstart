@@ -12,7 +12,11 @@ use std::{
 };
 
 #[derive(Parser)]
-#[command(version, about = "Run local web projects as native desktop apps")]
+#[command(
+    name = "srcstart",
+    version,
+    about = "Run local web projects as native desktop apps"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,

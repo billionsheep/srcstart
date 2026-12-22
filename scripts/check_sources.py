@@ -91,7 +91,7 @@ def recipes():
     print(f"{len(catalog)} recipes, both built-in recipes rendered, no checkout required")
 
 
-def portable():
+def portable(install_first=False):
     project = root / "portable-counter"
     shutil.copytree(fixtures / "py-http-tool", project)
     (project / ".env").write_text("not for export")
@@ -99,6 +99,9 @@ def portable():
     (project / "ignored.txt").write_text("not for export")
     (project / ".gitignore").write_text("ignored.txt\n")
     (project / "reference").symlink_to(root / "private-document")
+    if install_first:
+        run("install", project)
+        verify(apps / "portable-counter.app")
     archive = root / "demo app.zip"
     run("pack", project, "-o", archive)
     with zipfile.ZipFile(archive) as package:
@@ -114,8 +117,9 @@ def portable():
     sp.run(["ditto", "-x", "-k", archive, clean], check=True)
     bundle = clean / "portable-counter.app"
     verify(bundle)
+    opts = {"SRCSTART_TEST_PERSIST": "1"} if install_first else {}
     with Window("exported", [bundle / "Contents/MacOS/srcstart-runner"], cwd=clean,
-                WORKER_PID_FILE=str(root / "pack-worker.pid")) as win:
+                WORKER_PID_FILE=str(root / "pack-worker.pid"), **opts) as win:
         win.rendered("portable-counter", "Python Counter")
         assert (root / "pack-worker.pid").is_file()
         win.close("portable-counter")

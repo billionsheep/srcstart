@@ -20,6 +20,7 @@ __pycache__/
 *.dmg
 *.msi
 *.exe
+*.AppImage
 *.zip
 *.tar.gz
 

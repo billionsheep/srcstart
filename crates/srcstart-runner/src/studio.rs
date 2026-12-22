@@ -235,8 +235,7 @@ pub fn run(paths: Paths) -> Result<()> {
                 }
                 _ => return Ok(()),
             };
-            let mut action = action;
-            match action.kind.as_str() {
+            let action = match action.kind.as_str() {
                 "ready" => {
                     loaded = true;
                     last = library(&paths)?;
@@ -268,13 +267,13 @@ pub fn run(paths: Paths) -> Result<()> {
                     let Some(value) = crate::mac::choose_project() else {
                         return Ok(());
                     };
-                    action = Action {
+                    Action {
                         kind: "install".into(),
                         value,
-                    };
+                    }
                 }
-                _ => {}
-            }
+                _ => action,
+            };
             if busy {
                 return Ok(());
             }
