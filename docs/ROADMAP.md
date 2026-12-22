@@ -7,7 +7,7 @@ Each milestone MUST end with:
 
 ---
 
-## [ ] M0 · Cargo Workspace Skeleton, Manifest Schema & Real Test Fixtures
+## [x] M0 · Cargo Workspace Skeleton, Manifest Schema & Real Test Fixtures
 
 - **Scope**:
   - Initialize Cargo workspace (`crates/srcstart-core`, `crates/srcstart-runner`, `crates/srcstart-cli`).
@@ -17,7 +17,10 @@ Each milestone MUST end with:
 - **Hard Gate (`scripts/verify-m0.sh`)**:
   - `cargo build --workspace` and `cargo test --workspace` pass with 0 errors.
   - Port collision unit test proves occupied sticky port cleanly falls back to next free loopback port.
-- **Evidence**: _Pending_
+- **Evidence** (2026-12-22, macOS 27.3 arm64)
+  - `scripts/verify-m0.sh` passed in 1.075 s with a warm build cache. Workspace build/check, six tests, fmt and Clippy passed. Debug CLI 667,176 bytes, runner 2,205,968 bytes.
+  - Real loopback reservations forced 43242 → 43243 → 43244, then 43242 after release. Exhaustion used a kernel port.
+  - Static, Python, uv script and Node all returned HTTP 200. Groups 3653, 3657, 3663 and 3668 disappeared after TERM. Socket probes and `lsof` confirmed zero listeners on 54479, 54486, 54491 and 54496.
 
 ---
 

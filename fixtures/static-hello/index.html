@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Paper · Static Hello</title>
+<style>
+:root{font:17px system-ui;color:#192f2d;background:#ecf2e8}
+main{margin:10vh auto;width:min(660px,82vw)}
+header{display:flex;justify-content:space-between;align-items:center}
+strong{color:#116a54}h1{font:500 54px Georgia;margin:50px 0 22px}
+textarea{display:block;box-sizing:border-box;width:100%;padding:24px;background:#fffefa;
+box-shadow:0 10px 40px #1834270e;color:inherit;font:20px/1.6 Georgia;border:1px solid #ccdacc;
+border-radius:12px;resize:vertical;min-height:220px}p{color:#53695d}
+</style>
+<main>
+<header><strong>✳ Paper</strong><span id="status">Stored on this device</span></header>
+<h1>A page for today.</h1>
+<textarea aria-label="Note" placeholder="Start typing…"></textarea>
+<p id="count"></p>
+</main>
+<script>
+const note = document.querySelector('textarea');
+note.value = localStorage.getItem('note') || '';
+const count = () => document.querySelector('#count').textContent = note.value.length + ' characters';
+count();
+note.oninput = () => {
+  localStorage.setItem('note', note.value);
+  document.querySelector('#status').textContent = 'Saved locally';
+  count();
+};
+</script>
+</html>

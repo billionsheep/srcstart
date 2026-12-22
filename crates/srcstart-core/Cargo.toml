@@ -1,0 +1,11 @@
+[package]
+name = "srcstart-core"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+toml.workspace = true
+shlex = "2"

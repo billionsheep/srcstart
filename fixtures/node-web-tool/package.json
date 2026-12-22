@@ -1,0 +1,5 @@
+{
+  "name": "node-web-tool",
+  "private": true,
+  "scripts": { "start": "node server.mjs" }
+}
