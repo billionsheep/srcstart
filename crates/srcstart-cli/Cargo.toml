@@ -11,3 +11,7 @@ srcstart-core.workspace = true
 [[bin]]
 name = "srcstart"
 path = "src/main.rs"
+
+[dependencies.clap]
+version = "4"
+features = ["derive"]

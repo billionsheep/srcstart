@@ -1,0 +1,251 @@
+//! Publish a prebuilt runner and a manifest. No toolchain or backend execution.
+use crate::{AppManifest, Paths, icon, manifest::validate_id};
+use anyhow::{Context, Result, ensure};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
+
+pub fn runner_name() -> &'static str {
+    if cfg!(windows) {
+        "srcstart-runner.exe"
+    } else {
+        "srcstart-runner"
+    }
+}
+
+pub fn runner() -> Result<PathBuf> {
+    let path = env::current_exe()?.with_file_name(runner_name());
+    ensure!(
+        path.is_file(),
+        "missing prebuilt runner at {}",
+        path.display()
+    );
+    Ok(path)
+}
+
+fn registration(paths: &Paths, id: &str) -> Result<PathBuf> {
+    validate_id(id)?;
+    Ok(paths.home.join("apps").join(format!("{id}.toml")))
+}
+
+pub fn lookup(paths: &Paths, id: &str) -> Result<AppManifest> {
+    let app = AppManifest::read(&registration(paths, id)?)?;
+    app.validate()?;
+    ensure!(app.id == id, "invalid registration for {id}");
+    Ok(app)
+}
+
+pub fn list(paths: &Paths) -> Result<Vec<AppManifest>> {
+    let dir = paths.home.join("apps");
+    let mut apps = Vec::new();
+    if dir.is_dir() {
+        for item in fs::read_dir(dir)? {
+            let path = item?.path();
+            if path.extension().is_some_and(|ext| ext == "toml") {
+                let id = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .context("bad app id")?;
+                apps.push(lookup(paths, id)?);
+            }
+        }
+    }
+    apps.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(apps)
+}
+
+pub fn destination(paths: &Paths, app: &AppManifest) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        paths.apps.join(format!("{}.app", app.name))
+    } else if cfg!(windows) {
+        paths.apps.join(format!("{}.cmd", app.name))
+    } else {
+        paths.apps.join(format!("srcstart-{}.desktop", app.id))
+    }
+}
+
+fn payload(paths: &Paths, app: &AppManifest) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        destination(paths, app)
+    } else {
+        paths.home.join("bundles").join(&app.id)
+    }
+}
+
+pub fn executable(paths: &Paths, app: &AppManifest) -> PathBuf {
+    let dir = payload(paths, app);
+    if cfg!(target_os = "macos") {
+        dir.join("Contents/MacOS")
+    } else {
+        dir
+    }
+    .join(runner_name())
+}
+
+#[cfg(target_os = "macos")]
+pub fn write_macos(dir: &Path, app: &AppManifest, binary: &Path) -> Result<()> {
+    use std::process::Command;
+    let contents = dir.join("Contents");
+    let resources = contents.join("Resources");
+    let macos = contents.join("MacOS");
+    fs::create_dir_all(&macos)?;
+    fs::create_dir_all(&resources)?;
+    // codesign changes the executable. A hard link could modify every other install.
+    fs::copy(binary, macos.join(runner_name()))?;
+    fs::write(resources.join("app.toml"), app.to_toml()?)?;
+    fs::write(
+        resources.join("AppIcon.icns"),
+        icon::icns(&icon::render(app)?)?,
+    )?;
+    let fields = serde_json::json!({
+        "CFBundleDisplayName": app.name, "CFBundleName": app.name,
+        "CFBundleExecutable": runner_name(), "CFBundleIconFile": "AppIcon.icns",
+        "CFBundleIdentifier": format!("dev.srcstart.app.{}", app.id),
+        "CFBundleInfoDictionaryVersion": "6.0", "CFBundlePackageType": "APPL",
+        "CFBundleVersion": "1", "CFBundleShortVersionString": env!("CARGO_PKG_VERSION"),
+        "LSUIElement": false, "NSHighResolutionCapable": true,
+        "NSAppTransportSecurity": {"NSAllowsLocalNetworking": true}
+    });
+    plist::to_file_xml(contents.join("Info.plist"), &fields)?;
+    let status = Command::new("/usr/bin/codesign")
+        .args(["--force", "--deep", "-s", "-"])
+        .arg(dir)
+        .output()?;
+    ensure!(
+        status.status.success(),
+        "codesign failed: {}",
+        String::from_utf8_lossy(&status.stderr)
+    );
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn launcher(dir: &Path, app: &AppManifest) -> String {
+    let bin = dir.join(runner_name());
+    if cfg!(windows) {
+        format!(
+            "@echo off\r\nstart \"\" \"{}\"\r\n",
+            bin.display().to_string().replace('%', "%%")
+        )
+    } else {
+        let quoted = bin
+            .display()
+            .to_string()
+            .replace('\\', "\\\\\\\\")
+            .replace('"', "\\\\\"")
+            .replace('$', "\\\\$")
+            .replace('`', "\\\\`")
+            .replace('%', "%%");
+        let icon = dir.join("AppIcon.png");
+        format!(
+            "[Desktop Entry]\nType=Application\nName={}\nExec=\"{}\"\nIcon={}\nTerminal=false\nCategories=Utility;\n",
+            app.name,
+            quoted,
+            icon.display()
+        )
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn write_native(dir: &Path, app: &AppManifest, binary: &Path) -> Result<()> {
+    fs::create_dir(dir)?;
+    fs::copy(binary, dir.join(runner_name()))?;
+    fs::write(dir.join("app.toml"), app.to_toml()?)?;
+    let image = icon::render(app)?;
+    if cfg!(windows) {
+        fs::write(dir.join("AppIcon.ico"), icon::ico(&image)?)?;
+    } else {
+        fs::write(dir.join("AppIcon.png"), icon::png(&image)?)?;
+    }
+    Ok(())
+}
+
+pub fn install(paths: &Paths, app: &AppManifest) -> Result<PathBuf> {
+    use std::io::Write;
+    app.validate()?;
+    let binary = runner()?;
+    let dest = destination(paths, app);
+    let bundle = payload(paths, app);
+    let db = registration(paths, &app.id)?;
+    for path in [&db, &dest, &bundle] {
+        ensure!(
+            !path.try_exists()? && !path.is_symlink(),
+            "already exists: {}",
+            path.display()
+        );
+    }
+    let parent = bundle.parent().context("missing bundle directory")?;
+    let registry = db.parent().context("missing registry directory")?;
+    fs::create_dir_all(parent)?;
+    fs::create_dir_all(registry)?;
+    fs::create_dir_all(&paths.apps)?;
+    let mut record = tempfile::NamedTempFile::new_in(registry)?;
+    record.write_all(app.to_toml()?.as_bytes())?;
+    let staging = tempfile::tempdir_in(parent)?;
+    let staged = staging
+        .path()
+        .join(bundle.file_name().context("invalid bundle name")?);
+    #[cfg(target_os = "macos")]
+    write_macos(&staged, app, &binary)?;
+    #[cfg(not(target_os = "macos"))]
+    write_native(&staged, app, &binary)?;
+
+    record.persist_noclobber(&db)?;
+    if let Err(e) = fs::rename(&staged, &bundle) {
+        fs::remove_file(db)?;
+        return Err(e.into());
+    }
+    #[cfg(not(target_os = "macos"))]
+    if let Err(e) = (|| -> Result<()> {
+        let mut shortcut = tempfile::NamedTempFile::new_in(&paths.apps)?;
+        shortcut.write_all(launcher(&bundle, app).as_bytes())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            shortcut
+                .as_file()
+                .set_permissions(fs::Permissions::from_mode(0o755))?;
+        }
+        shortcut.persist_noclobber(&dest)?;
+        Ok(())
+    })() {
+        fs::remove_dir_all(bundle)?;
+        fs::remove_file(db)?;
+        return Err(e);
+    }
+    Ok(dest)
+}
+
+pub fn uninstall(paths: &Paths, id: &str) -> Result<()> {
+    let app = lookup(paths, id)?;
+    let bundle = payload(paths, &app);
+    let manifest = if cfg!(target_os = "macos") {
+        bundle.join("Contents/Resources/app.toml")
+    } else {
+        bundle.join("app.toml")
+    };
+    if bundle.try_exists()? {
+        ensure!(
+            !bundle.is_symlink() && AppManifest::read(&manifest)? == app,
+            "bundle identity changed, refusing to remove {}",
+            bundle.display()
+        );
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let dest = destination(paths, &app);
+        if dest.try_exists()? {
+            ensure!(
+                !dest.is_symlink() && fs::read_to_string(&dest)? == launcher(&bundle, &app),
+                "launcher was replaced"
+            );
+            fs::remove_file(dest)?;
+        }
+    }
+    if bundle.try_exists()? {
+        fs::remove_dir_all(bundle)?;
+    }
+    fs::remove_file(registration(paths, id)?)?;
+    Ok(())
+}

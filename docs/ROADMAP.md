@@ -24,7 +24,7 @@ Each milestone MUST end with:
 
 ---
 
-## [ ] M1 · Deterministic Stack Detector & Native Icon / `.app` Bundle Pipeline
+## [x] M1 · Deterministic Stack Detector & Native Icon / `.app` Bundle Pipeline
 
 - **Scope**:
   - Implement `srcstart_core::detect` covering `srcstart.toml`, `StaticDir`, Python (`Streamlit`, `Gradio`, `FastAPI`, `Flask`, PEP 723 `.py`, generic `pyproject.toml`/`requirements.txt`), and Node (`Vite`, `Next.js`, generic `package.json`, `.js`/`.mjs`).
@@ -34,7 +34,10 @@ Each milestone MUST end with:
 - **Hard Gate (`scripts/verify-m1.sh`)**:
   - Using isolated `SRCSTART_HOME` & `SRCSTART_APPS_DIR` inside `.srcstart-test-home/`, `srcstart install` packages all 4 fixtures in **< 2.0 seconds per app** without invoking `cargo build`.
   - `codesign --verify --deep --strict` passes on every generated `.app`, `AppIcon.icns` is non-empty valid ICNS, and `srcstart uninstall` removes 100% of bundle + metadata files.
-- **Evidence**: _Pending_
+- **Evidence** (2026-12-22, macOS 27.3 arm64)
+  - `scripts/verify-m1.sh` passed in 4.967 s with 10 tests. Release CLI 2,463,952 bytes, pre-GUI runner 630,400 bytes.
+  - Install wall times with an empty PATH were 95.4 ms static, 89.5 ms Python, 93.9 ms PEP 723 and 89.5 ms Node. All four passed `codesign --verify --deep --strict` and `iconutil` decoded all ten sizes/scales per icon.
+  - The prebuilt runner hash stayed unchanged. Duplicate installs were refused and uninstall left zero bundles and zero metadata files. Packaging starts no backend.
 
 ---
 
