@@ -1,0 +1,9 @@
+id = "it-tools"
+name = "IT Tools"
+description = "Converters, formatters and developer utilities."
+source = "https://github.com/CorentinTh/it-tools"
+timeout_secs = 300
+
+[window]
+width = 1240
+height = 810

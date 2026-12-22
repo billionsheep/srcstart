@@ -75,7 +75,7 @@ Each milestone MUST end with:
 
 ---
 
-## [ ] M4 · GitHub URL Install, Curated `recipes/`, Portable Export & Native Drop-Zone Studio GUI
+## [x] M4 · GitHub URL Install, Curated `recipes/`, Portable Export & Native Drop-Zone Studio GUI
 
 - **Scope**:
   - Support `srcstart install https://github.com/owner/repo` (shallow `git clone --depth 1` into `$SRCSTART_HOME/sources/<app_id>`, plus `srcstart update <app_id>`).
@@ -85,7 +85,11 @@ Each milestone MUST end with:
   - Add `skills/srcstart/SKILL.md` for Claude Code / Codex / Cursor integration.
 - **Hard Gate (`scripts/verify-m4.sh`)**:
   - End-to-end test cloning a local bare Git repo URL (`file:///...` & GitHub URL parser tests), installing via recipe, exporting a portable `.app` via `srcstart pack` and running it from a clean temp directory, and rendering `srcstart studio` cleanly with zero JS/console errors.
-- **Evidence**: _Pending_
+- **Evidence** (2026-12-22, macOS 27.3 arm64)
+  - `SRCSTART_VERIFY_NETWORK=1 scripts/verify-m4.sh` passed in 79.663 s, 13 tests. CLI including Studio 4,938,464 bytes, runner 2,285,920 bytes. Bare file URL depth-one clone and signing took 158.8 ms. Update rendered the new page. Dirty checkout protection and rollback on incompatible rename passed.
+  - Both embedded recipes rendered. Six GitHub clones passed strict signature verification and uninstall (IT Tools d505845, draw.io 1c1cfd3, markdown-it 7f09e8d, Mermaid 2353aa0, Clippy 2f8d599, CSS Patterns 98adf4d). These six were packaged without running upstream scripts.
+  - A 1,139,974-byte ZIP ran after moving the original project. Window 11353 closed in 502.5 ms with PIDs 11354, 11355, 11358 and port 43135 gone. Signature still valid after launch.
+  - Studio and the signed no-argument SrcStart.app displayed real windows. Recipe install/open/stop, live status, uninstall confirmation and Auto-Doctor produced zero captured JS/console errors. The project skill passed quick validation.
 
 ---
 

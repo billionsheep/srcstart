@@ -85,7 +85,6 @@ pub fn executable(paths: &Paths, app: &AppManifest) -> PathBuf {
 
 #[cfg(target_os = "macos")]
 pub fn write_macos(dir: &Path, app: &AppManifest, binary: &Path) -> Result<()> {
-    use std::process::Command;
     let contents = dir.join("Contents");
     let resources = contents.join("Resources");
     let macos = contents.join("MacOS");
@@ -94,9 +93,13 @@ pub fn write_macos(dir: &Path, app: &AppManifest, binary: &Path) -> Result<()> {
     // codesign changes the executable. A hard link could modify every other install.
     fs::copy(binary, macos.join(runner_name()))?;
     fs::write(resources.join("app.toml"), app.to_toml()?)?;
+    let mut icon_app = app.clone();
+    if icon_app.root.is_relative() {
+        icon_app.root = resources.join(&icon_app.root);
+    }
     fs::write(
         resources.join("AppIcon.icns"),
-        icon::icns(&icon::render(app)?)?,
+        icon::icns(&icon::render(&icon_app)?)?,
     )?;
     let fields = serde_json::json!({
         "CFBundleDisplayName": app.name, "CFBundleName": app.name,
@@ -108,7 +111,12 @@ pub fn write_macos(dir: &Path, app: &AppManifest, binary: &Path) -> Result<()> {
         "NSAppTransportSecurity": {"NSAllowsLocalNetworking": true}
     });
     plist::to_file_xml(contents.join("Info.plist"), &fields)?;
-    let status = Command::new("/usr/bin/codesign")
+    sign(dir)
+}
+
+#[cfg(target_os = "macos")]
+fn sign(dir: &Path) -> Result<()> {
+    let status = std::process::Command::new("/usr/bin/codesign")
         .args(["--force", "--deep", "-s", "-"])
         .arg(dir)
         .output()?;
@@ -162,6 +170,17 @@ fn write_native(dir: &Path, app: &AppManifest, binary: &Path) -> Result<()> {
 }
 
 pub fn install(paths: &Paths, app: &AppManifest) -> Result<PathBuf> {
+    publish(paths, app, false)
+}
+
+pub(crate) fn replace(paths: &Paths, app: &AppManifest) -> Result<PathBuf> {
+    let old = lookup(paths, &app.id)?;
+    ensure!(app.name == old.name, "a name change requires a new install");
+    verify_ownership(paths, &old)?;
+    publish(paths, app, true)
+}
+
+fn publish(paths: &Paths, app: &AppManifest, replace: bool) -> Result<PathBuf> {
     use std::io::Write;
     app.validate()?;
     let binary = runner()?;
@@ -170,7 +189,7 @@ pub fn install(paths: &Paths, app: &AppManifest) -> Result<PathBuf> {
     let db = registration(paths, &app.id)?;
     for path in [&db, &dest, &bundle] {
         ensure!(
-            !path.try_exists()? && !path.is_symlink(),
+            path.try_exists()? == replace && !path.is_symlink(),
             "already exists: {}",
             path.display()
         );
@@ -191,6 +210,20 @@ pub fn install(paths: &Paths, app: &AppManifest) -> Result<PathBuf> {
     #[cfg(not(target_os = "macos"))]
     write_native(&staged, app, &binary)?;
 
+    if replace {
+        let backup = staging.path().join("previous");
+        fs::rename(&bundle, &backup)?;
+        if let Err(e) = fs::rename(&staged, &bundle) {
+            fs::rename(&backup, &bundle)?;
+            return Err(e.into());
+        }
+        if let Err(e) = record.persist(&db) {
+            fs::rename(&bundle, &staged)?;
+            fs::rename(&backup, &bundle)?;
+            return Err(e.into());
+        }
+        return Ok(dest);
+    }
     record.persist_noclobber(&db)?;
     if let Err(e) = fs::rename(&staged, &bundle) {
         fs::remove_file(db)?;
@@ -217,9 +250,8 @@ pub fn install(paths: &Paths, app: &AppManifest) -> Result<PathBuf> {
     Ok(dest)
 }
 
-pub fn uninstall(paths: &Paths, id: &str) -> Result<()> {
-    let app = lookup(paths, id)?;
-    let bundle = payload(paths, &app);
+fn verify_ownership(paths: &Paths, app: &AppManifest) -> Result<()> {
+    let bundle = payload(paths, app);
     let manifest = if cfg!(target_os = "macos") {
         bundle.join("Contents/Resources/app.toml")
     } else {
@@ -227,19 +259,32 @@ pub fn uninstall(paths: &Paths, id: &str) -> Result<()> {
     };
     if bundle.try_exists()? {
         ensure!(
-            !bundle.is_symlink() && AppManifest::read(&manifest)? == app,
+            !bundle.is_symlink() && AppManifest::read(&manifest)? == *app,
             "bundle identity changed, refusing to remove {}",
             bundle.display()
         );
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let dest = destination(paths, &app);
+        let dest = destination(paths, app);
         if dest.try_exists()? {
             ensure!(
-                !dest.is_symlink() && fs::read_to_string(&dest)? == launcher(&bundle, &app),
+                !dest.is_symlink() && fs::read_to_string(&dest)? == launcher(&bundle, app),
                 "launcher was replaced"
             );
+        }
+    }
+    Ok(())
+}
+
+pub fn uninstall(paths: &Paths, id: &str) -> Result<()> {
+    let app = lookup(paths, id)?;
+    verify_ownership(paths, &app)?;
+    let bundle = payload(paths, &app);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let dest = destination(paths, &app);
+        if dest.try_exists()? {
             fs::remove_file(dest)?;
         }
     }
@@ -247,5 +292,44 @@ pub fn uninstall(paths: &Paths, id: &str) -> Result<()> {
         fs::remove_dir_all(bundle)?;
     }
     fs::remove_file(registration(paths, id)?)?;
+    Ok(())
+}
+
+/// Package the manager with its sibling runner, preserving the two-binary layout.
+#[cfg(target_os = "macos")]
+pub fn studio(output: &Path) -> Result<()> {
+    ensure!(
+        output.extension().is_some_and(|s| s == "app"),
+        "Studio output must end in .app"
+    );
+    ensure!(
+        !output.try_exists()? && !output.is_symlink(),
+        "output already exists"
+    );
+    let parent = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(parent)?;
+    let stage = tempfile::tempdir_in(parent)?;
+    let dir = stage.path().join("SrcStart.app");
+    let contents = dir.join("Contents");
+    let macos = contents.join("MacOS");
+    let resources = contents.join("Resources");
+    fs::create_dir_all(&macos)?;
+    fs::create_dir_all(&resources)?;
+    fs::copy(env::current_exe()?, macos.join("srcstart"))?;
+    fs::copy(runner()?, macos.join(runner_name()))?;
+    fs::write(resources.join("AppIcon.icns"), icon::studio_icns()?)?;
+    let fields = serde_json::json!({
+        "CFBundleName":"SrcStart","CFBundleDisplayName":"SrcStart",
+        "CFBundleExecutable":"srcstart","CFBundleIconFile":"AppIcon.icns",
+        "CFBundleIdentifier":"dev.srcstart.studio","CFBundlePackageType":"APPL",
+        "CFBundleShortVersionString":env!("CARGO_PKG_VERSION"),"CFBundleVersion":"1",
+        "NSHighResolutionCapable":true,"LSUIElement":false
+    });
+    plist::to_file_xml(contents.join("Info.plist"), &fields)?;
+    sign(&dir)?;
+    fs::rename(dir, output)?;
     Ok(())
 }

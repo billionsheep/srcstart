@@ -172,6 +172,20 @@ pub fn icns(image: &RgbaImage) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+#[cfg(target_os = "macos")]
+pub fn studio_icns() -> Result<Vec<u8>> {
+    let pixels = svg(
+        br##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40">
+    <defs><linearGradient id="bg" x2="0.3" y2="1">
+    <stop stop-color="#548cff"/><stop offset="1" stop-color="#1946b0"/></linearGradient></defs>
+    <rect x="2" y="2" width="36" height="36" rx="10" fill="url(#bg)"/>
+    <g stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7" fill="none">
+    <path d="M13 13l-5 7 5 7m14-14 5 7-5 7" stroke="white"/>
+    <path d="M17 27l6-14m-5 0h5l2 5" stroke="#98e5ff"/></g></svg>"##,
+    )?;
+    icns(&pixels)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

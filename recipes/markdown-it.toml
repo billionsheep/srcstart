@@ -1,0 +1,9 @@
+id = "markdown-it"
+name = "Markdown Preview"
+description = "Preview Markdown and inspect the generated HTML."
+source = "https://github.com/markdown-it/markdown-it.github.io"
+entry = "index.html"
+
+[window]
+width = 1160
+height = 780

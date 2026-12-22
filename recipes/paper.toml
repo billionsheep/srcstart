@@ -1,0 +1,8 @@
+id = "paper"
+name = "Paper"
+description = "An offline scratchpad saved in this app."
+source = "builtin:paper"
+
+[window]
+width = 850
+height = 640

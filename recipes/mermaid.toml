@@ -1,0 +1,9 @@
+id = "mermaid"
+name = "Mermaid Live Editor"
+description = "Turn text into sequence diagrams and charts."
+source = "https://github.com/mermaid-js/mermaid-live-editor"
+timeout_secs = 300
+
+[window]
+width = 1250
+height = 820

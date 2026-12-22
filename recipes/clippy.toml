@@ -1,0 +1,9 @@
+id = "clippy"
+name = "Clippy"
+description = "Shape a CSS clip path with draggable points."
+source = "https://github.com/bennettfeely/clippy"
+entry = "index.html"
+
+[window]
+width = 1060
+height = 760

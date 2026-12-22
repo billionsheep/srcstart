@@ -1,6 +1,6 @@
 use anyhow::Result;
 use clap::{Parser, Subcommand};
-use srcstart_core::{Paths, bundle, detect, doctor, supervisor};
+use srcstart_core::{Paths, bundle, detect, doctor, pack, recipe, source, supervisor};
 use std::{
     path::PathBuf,
     sync::{
@@ -15,15 +15,31 @@ use std::{
 #[command(version, about = "Run local web projects as native desktop apps")]
 struct Cli {
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Subcommand)]
 enum Command {
+    /// Open the native project drop zone and app library.
+    Studio {
+        /// Write a signed SrcStart.app instead of opening the window.
+        #[arg(long)]
+        bundle: Option<PathBuf>,
+    },
     /// Print a resolved app.toml without executing project code.
     Inspect { target: PathBuf },
-    /// Package a local project with the prebuilt native runner.
-    Install { target: PathBuf },
+    /// Install a local project, GitHub repository, file URL or recipe.
+    Install { target: String },
+    /// Refresh a managed checkout and rebuild its launcher.
+    Update { id: String },
+    /// List built-in and GitHub recipes.
+    Recipes,
+    /// Export a portable signed macOS app or ZIP with embedded source.
+    Pack {
+        target: PathBuf,
+        #[arg(short = 'o', long)]
+        output: PathBuf,
+    },
     /// List installed app IDs, names and sources.
     List,
     /// Check local tools, WebView, storage and loopback binding.
@@ -40,7 +56,11 @@ enum Command {
     /// Ask the owner to stop the app and reap its process group.
     Stop { id: String },
     /// Remove an installed launcher and its registration.
-    Uninstall { id: String },
+    Uninstall {
+        id: String,
+        #[arg(long)]
+        purge_data: bool,
+    },
 }
 
 fn main() -> Result<()> {
@@ -48,12 +68,37 @@ fn main() -> Result<()> {
         return Ok(());
     }
     let paths = Paths::discover()?;
-    match Cli::parse().command {
+    match Cli::parse()
+        .command
+        .unwrap_or(Command::Studio { bundle: None })
+    {
+        Command::Studio { bundle: None } => srcstart_runner::studio::run(paths)?,
+        Command::Studio {
+            bundle: Some(output),
+        } => {
+            #[cfg(target_os = "macos")]
+            bundle::studio(&output)?;
+            #[cfg(not(target_os = "macos"))]
+            anyhow::bail!("macOS is required to create {}", output.display());
+        }
+
         Command::Inspect { target } => print!("{}", detect::inspect(&target)?.to_toml()?),
         Command::Install { target } => {
-            let app = detect::inspect(&target)?;
-            let path = bundle::install(&paths, &app)?;
+            let (app, path) = source::install(&paths, &target)?;
             println!("Installed {} at {}", app.id, path.display());
+        }
+        Command::Update { id } => {
+            source::update(&paths, &id)?;
+            println!("Updated {id}");
+        }
+        Command::Recipes => {
+            for r in recipe::all()? {
+                println!("{}\t{}\t{}", r.id, r.name, r.source);
+            }
+        }
+        Command::Pack { target, output } => {
+            pack::export(&target, &output)?;
+            println!("Exported {}", output.display());
         }
         Command::List => {
             for app in bundle::list(&paths)? {
@@ -110,8 +155,8 @@ fn main() -> Result<()> {
             }
             service.shutdown()?;
         }
-        Command::Uninstall { id } => {
-            bundle::uninstall(&paths, &id)?;
+        Command::Uninstall { id, purge_data } => {
+            source::uninstall(&paths, &id, purge_data)?;
             println!("Uninstalled {id}");
         }
     }

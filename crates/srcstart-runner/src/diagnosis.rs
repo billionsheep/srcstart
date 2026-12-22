@@ -3,7 +3,14 @@ use std::{fs, path::Path};
 
 pub fn hint(message: &str) -> &'static str {
     let text = message.to_lowercase();
-    if text.contains("api key") || text.contains("api_key") {
+    if text.contains("could not launch uv") {
+        "Install uv to run this Python tool. Add uv to your PATH and choose Retry."
+    } else if ["node", "npm", "pnpm", "bun", "yarn"]
+        .iter()
+        .any(|name| text.contains(&format!("could not launch {name}.")))
+    {
+        "Install Node.js and the project’s package manager. Run Auto-Doctor and retry."
+    } else if text.contains("api key") || text.contains("api_key") {
         "Set the API key named in the traceback in your project environment, then retry."
     } else if text.contains("modulenotfounderror") || text.contains("cannot find module") {
         "Add the missing package to the project dependencies and retry."

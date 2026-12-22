@@ -210,3 +210,15 @@ pub fn menu_action(key: &str, perform: bool) -> bool {
     }
     false
 }
+
+pub fn choose_project() -> Option<String> {
+    use objc2_app_kit::{NSModalResponseOK, NSOpenPanel};
+    let panel = NSOpenPanel::openPanel(MainThreadMarker::new()?);
+    panel.setCanChooseDirectories(true);
+    panel.setCanChooseFiles(true);
+    panel.setAllowsMultipleSelection(false);
+    if panel.runModal() != NSModalResponseOK {
+        return None;
+    }
+    Some(panel.URL()?.path()?.to_string())
+}

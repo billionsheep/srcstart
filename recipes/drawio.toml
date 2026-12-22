@@ -1,0 +1,9 @@
+id = "drawio"
+name = "draw.io"
+description = "Draw diagrams and flowcharts."
+source = "https://github.com/jgraph/drawio"
+entry = "src/main/webapp/index.html"
+
+[window]
+width = 1280
+height = 820

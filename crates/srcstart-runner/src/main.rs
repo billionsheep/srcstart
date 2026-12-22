@@ -2,8 +2,8 @@
 mod boot;
 mod diagnosis;
 #[cfg(target_os = "macos")]
-mod mac;
-mod smoke;
+use srcstart_runner::mac;
+use srcstart_runner::{build_webview, smoke};
 
 use anyhow::{Context, Result, ensure};
 use boot::Boot;
@@ -24,9 +24,9 @@ use tao::{
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
     platform::run_return::EventLoopExtRunReturn,
-    window::{Window, WindowBuilder},
+    window::WindowBuilder,
 };
-use wry::{NewWindowResponse, PageLoadEvent, WebContext, WebView, WebViewBuilder};
+use wry::{NewWindowResponse, PageLoadEvent, WebContext, WebViewBuilder};
 
 enum Signal {
     Stage(String),
@@ -104,17 +104,6 @@ fn store_id(paths: &Paths, id: &str) -> [u8; 16] {
         );
     }
     data
-}
-
-fn build_webview(builder: WebViewBuilder<'_>, window: &Window) -> Result<WebView> {
-    #[cfg(target_os = "linux")]
-    {
-        use tao::platform::unix::WindowExtUnix;
-        use wry::WebViewBuilderExtUnix;
-        Ok(builder.build_gtk(window.default_vbox().context("missing GTK container")?)?)
-    }
-    #[cfg(not(target_os = "linux"))]
-    Ok(builder.build(window)?)
 }
 
 fn main() -> Result<()> {

@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>SrcStart Studio</title>
+<style>
+:root{color-scheme:light;--canvas:#f7f9fc;--side:#edf1f7;--paper:white;--ink:#192941;--muted:#596c85;--line:#dce4ee;--accent:#285ed0;--tint:#e1eafe;--good:#147457;--bad:#ae412f;--drop:#eef4ff;--accentText:white}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--canvas:#182234;--side:#131d2d;--paper:#202f44;--ink:#e9f0fa;--muted:#a5b9d3;--line:#334760;--accent:#a0c0ff;--tint:#253f66;--good:#74dbc0;--bad:#ffa493;--drop:#1d2e49;--accentText:#182234}}
+*{box-sizing:border-box}
+body{margin:0;display:grid;grid-template-columns:205px 1fr;height:100vh;background:var(--canvas);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+button{border:1px solid transparent;border-radius:9px;background:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:8px 13px;font-weight:550;white-space:nowrap;transition:background .15s,transform .12s}
+button:hover{background:var(--side)}button:active{transform:translateY(1px)}
+button:disabled{opacity:.55;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button svg,.link svg,aside svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+aside{padding:26px 14px 18px;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:5px}
+.brand{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:690;letter-spacing:-.65px;padding:0 9px 32px}
+.brand svg{width:34px;height:34px;filter:drop-shadow(0 3px 3px #16428525)}
+aside button{justify-content:flex-start;padding:11px 13px;gap:12px;color:var(--muted)}
+aside button:hover{color:var(--ink);background:var(--line)}
+aside [aria-pressed=true]{background:var(--paper);color:var(--accent);box-shadow:0 1px 4px #173f6914}
+aside small{font:11px "SF Mono",Consolas,monospace;margin-left:auto}
+#doctor{margin-top:auto}
+main{padding:34px clamp(25px,4vw,60px) 60px;overflow:auto;min-width:0}
+section{max-width:1160px;margin:auto}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{margin-bottom:24px}
+h1,h2,h3,p{margin:0}
+h1{font-size:30px;letter-spacing:-1px;font-weight:680;line-height:1.2}
+h2{font-size:18px;font-weight:620;letter-spacing:-.4px}
+h3{font-size:15px;letter-spacing:-.2px}
+p{color:var(--muted);margin-top:5px}
+.mono{font:12px/1.45 "SF Mono",Consolas,monospace;color:var(--muted)}
+.primary{background:var(--accent);color:var(--accentText);padding-inline:18px}
+.primary:hover{background:color-mix(in srgb,var(--accent) 90%,black)}
+.soft{border-color:var(--line);background:var(--paper);box-shadow:0 1px 3px #10234508}
+#drop{width:100%;text-align:left;padding:19px 24px;gap:24px;justify-content:flex-start;white-space:normal;border:1.5px dashed color-mix(in srgb,var(--accent) 45%,var(--line));background:var(--drop);border-radius:16px}
+#drop:hover,body.hover #drop{border-color:var(--accent);background:var(--tint)}
+#drop .folder{width:115px;height:91px;overflow:visible;stroke:none;transition:transform .22s}
+#drop:hover .folder,body.hover .folder{transform:rotate(-5deg) translateY(-3px)}
+#drop b{font-size:17px;letter-spacing:-.3px}
+#drop .sub{display:block;margin-top:4px;color:var(--muted);font-weight:400}
+#drop .browse{margin-left:auto;color:var(--accent);display:flex;align-items:center;gap:4px;white-space:nowrap}
+form{display:flex;gap:10px;margin:14px 0 33px}
+.link{flex:1;display:flex;align-items:center;gap:10px;border-radius:9px;border:1px solid var(--line);padding:0 13px;background:var(--paper);color:var(--muted)}
+.link:focus-within{border-color:var(--accent)}
+input{background:transparent;border:0;flex:1;min-width:0;height:42px;color:var(--ink)}
+input::placeholder{color:var(--muted)}
+.link input:focus-visible{outline:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(295px,100%),1fr));gap:14px;margin-top:15px}
+.card{padding:17px 18px;border:1px solid var(--line);border-radius:14px;background:var(--paper);min-width:0;box-shadow:0 2px 5px #122c4805;display:flex;flex-direction:column;gap:15px}
+.card .row:first-child{justify-content:flex-start}
+.badge{border-radius:12px;background:linear-gradient(155deg,var(--a),var(--b));color:white;width:43px;height:43px;display:grid;place-items:center;font-size:22px;font-weight:640;flex:none;box-shadow:inset 0 1px 1px #ffffff65,0 2px 4px #16326a14}
+.details{min-width:0}
+.details h3{overflow-wrap:anywhere}
+.state{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-top:2px}
+.state:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--muted);opacity:.48}
+.state.active{color:var(--good)}
+.state.active:before{background:var(--good);opacity:1}
+.tools{display:flex;align-items:center;gap:4px;margin-top:auto}
+.tools button{font-size:13px;padding:6px 9px}
+.tools button:first-child{background:var(--tint);color:var(--accent);padding-inline:14px;margin-right:auto}
+.tools .remove:hover{color:var(--bad)}.tools .remove svg{width:16px}
+.card p{margin:0;font-size:13px}
+#empty{padding:30px 5px;color:var(--muted);line-height:1.6}
+#empty button{color:var(--accent);padding:0}
+#health{background:var(--paper);border:1px solid var(--line);border-radius:14px;margin-top:18px;padding:0 20px}
+.check{padding:17px 0;display:grid;grid-template-columns:110px 1fr auto;align-items:center;gap:16px;overflow-wrap:anywhere}
+.check+.check{border-top:1px solid var(--line)}
+.ok{color:var(--good)}.missing{color:var(--bad)}
+#notice{position:fixed;bottom:20px;left:calc(50% + 100px);transform:translateX(-50%);background:var(--ink);color:var(--canvas);box-shadow:0 6px 35px #0f274838;border-radius:12px;max-width:65vw;padding:12px 20px;overflow-wrap:anywhere;max-height:33vh;overflow:auto}
+#notice.error,.danger{background:var(--bad);color:var(--paper)}
+dialog{max-width:420px;border-radius:16px;padding:26px;border:1px solid var(--line);background:var(--paper);color:var(--ink);box-shadow:0 14px 60px #0f274838}
+dialog::backdrop{background:#14294455}
+dialog .row{margin-top:24px;justify-content:flex-end}
+@media(max-width:870px){body{grid-template-columns:164px 1fr}aside{padding:22px 9px}aside button{gap:7px}.brand{font-size:18px}#drop{padding:15px;gap:15px}#drop .folder{width:78px;height:75px}#drop .browse{display:none}.grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<aside>
+<div class="brand">
+<svg viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="10" fill="#285ed0" stroke="none"/><path d="M11 11l-5 7 5 7m14-14 5 7-5 7" stroke="white" stroke-width="2.4"/><path d="M15 25l6-14m-5 0h5l2 5" stroke="#98e5ff" stroke-width="2.4"/></svg>
+SrcStart</div>
+<button id="library" aria-pressed="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>Library<small id="count"></small></button>
+<button id="recipes" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 1-4-3-9-1zM12 6v15"/></svg>Recipes</button>
+<button id="doctor" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Auto-Doctor</button>
+</aside>
+<main>
+<section id="libraryView">
+<header><div><h1>App library</h1><p>Install a project, then open it from your desktop.</p></div></header>
+<button id="drop">
+<svg class="folder" viewBox="0 0 122 96" aria-hidden="true">
+<defs><linearGradient id="tab" x2="0.2" y2="1"><stop stop-color="#679cf8"/><stop offset="1" stop-color="#2a56c1"/></linearGradient>
+<linearGradient id="cover" x2="0.3" y2="1"><stop stop-color="#9ac4ff"/><stop offset="1" stop-color="#457bdf"/></linearGradient></defs>
+<ellipse cx="61" cy="84" rx="51" ry="5" fill="#183c841a"/>
+<path d="M9 25q0-7 7-7h26l10 8h48q7 0 7 7v44H9Z" fill="url(#tab)"/>
+<g transform="rotate(-9 57 43)"><rect x="27" y="7" width="59" height="66" rx="6" fill="#fff" stroke="#b5cef6"/>
+<path d="M46 19l-8 8 8 8m19-16 8 8-8 8m-7-18-6 20" stroke="#2d63c9" stroke-width="3" fill="none"/></g>
+<path d="M9 43h98q8 0 6 8l-5 26q-1 6-8 6H19q-6 0-7-7L6 50q-1-7 3-7" fill="url(#cover)"/>
+<path d="M60 54v18m-8-8 8 8 8-8" stroke="#fff" stroke-width="3"/>
+</svg>
+<span><b>Drop a project or script here</b><span class="sub">Python, Node.js or a static website</span></span>
+<span class="browse" id="browse">Choose files <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>
+</button>
+<form id="form"><label class="link"><svg viewBox="0 0 24 24"><path d="M10 14l4-4m-5 0L6 13a4 4 0 0 0 6 6l3-3m0-2 3-3a4 4 0 0 0-6-6L9 8"/></svg><input id="target" aria-label="GitHub URL or project path" placeholder="Paste a GitHub URL or local path" required spellcheck="false" autocomplete="off"></label>
+<button class="primary" id="install">Install</button></form>
+<div class="row"><h2>Installed apps</h2><span id="running" class="mono"></span></div>
+<div id="apps" class="grid"></div>
+<div id="empty" hidden>No apps installed yet. <button id="explore">Explore recipes →</button></div>
+</section>
+<section id="recipesView" hidden>
+<header><div><h1>Recipes</h1><p>Choose a ready-to-install project. Review GitHub sources before running them.</p></div></header>
+<div id="catalog" class="grid"></div>
+</section>
+<section id="doctorView" hidden>
+<header><div><h1>Auto-Doctor</h1><p>Check the tools and services available on this computer.</p></div><button class="soft" id="check">Check again</button></header>
+<h2 id="summary"></h2><div id="health"></div>
+</section>
+</main>
+<div role="status" id="notice" hidden></div>
+<dialog id="confirm"><h2 id="question"></h2><p>The launcher and managed runtime will be removed. Your local project and app data stay on disk.</p>
+<div class="row"><button id="cancel" autofocus>Cancel</button><button class="danger" id="remove">Uninstall</button></div></dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const send = (kind,value='') => window.ipc.postMessage(JSON.stringify({kind,value}));
+const make = (tag,text='',style='') => {
+  const el=document.createElement(tag);
+  el.className=style;
+  if(text) el.textContent=text;
+  return el;
+};
+const button = (text,id,action,style='') => {
+  const el=make('button',text,style);
+  el.id=id; el.onclick=action;
+  return el;
+};
+let catalog=[], apps=[], timer, picker=false, removing=null;
+function tab(page){
+  for(const name of ['library','doctor','recipes']){
+    $(name).setAttribute('aria-pressed',String(page===name));
+    $(name+'View').hidden=page!==name;
+  }
+  if(page==='doctor') send('doctor');
+  document.querySelector('main').scrollTop=0;
+}
+for(const name of ['library','doctor','recipes']) $(name).onclick=()=>tab(name);
+$('explore').onclick=()=>tab('recipes');
+$('check').onclick=()=>send('doctor');
+$('drop').onclick=()=>picker ? send('browse') : $('target').focus();
+$('form').onsubmit=event=>{
+  event.preventDefault();
+  const target=$('target').value.trim();
+  if(target) send('install',target);
+};
+$('cancel').onclick=()=>$('confirm').close();
+$('remove').onclick=()=>{ $('confirm').close(); if(removing) send('uninstall',removing); };
+function identify(item){
+  const row=make('div','','row');
+  const badge=make('div',item.name.slice(0,1).toUpperCase(),'badge');
+  const palettes=[['#39aa91','#125259'],['#8185ee','#47339b'],['#ed9167','#ac3846'],
+    ['#429fd8','#154590'],['#ad75df','#743095'],['#77aa59','#205742']];
+  let n=2166136261;
+  for(const byte of new TextEncoder().encode(item.name)) n=Math.imul(n^byte,16777619)>>>0;
+  const [a,b]=palettes[n%palettes.length];
+  badge.style.setProperty('--a',a); badge.style.setProperty('--b',b);
+  const details=make('div','','details');
+  details.append(make('h3',item.name));
+  if(item.source){
+    const local=item.source.startsWith('builtin:');
+    details.append(make('span',local?'Included with SrcStart':item.source.replace('https://github.com/',''),'mono'));
+  } else {
+    const text=(item.running?'Running':'Stopped')+' · '+(item.stack==='static-dir'?'Static site':item.stack);
+    details.append(make('span',text,'state'+(item.running?' active':'')));
+  }
+  row.append(badge,details);
+  return row;
+}
+function appCard(item){
+  const card=make('article','','card');
+  card.id='app-'+item.id;
+  const tools=make('div','','tools');
+  const action=item.running?'stop':'open';
+  tools.append(button(item.running?'Stop':'Open',action+'-'+item.id,()=>send(action,item.id)));
+  tools.append(button('Logs','logs-'+item.id,()=>send('logs',item.id)));
+  tools.append(button('Data','data-'+item.id,()=>send('data',item.id)));
+  const remove=button('','uninstall-'+item.id,()=>{
+    removing=item.id;
+    $('question').textContent='Uninstall '+item.name+'?';
+    $('confirm').showModal();
+  },'remove');
+  remove.disabled=item.running;
+  remove.setAttribute('aria-label','Uninstall '+item.name);
+  remove.title=item.running?'Stop this app before uninstalling':'Uninstall';
+  remove.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 6h18M9 3h6M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>';
+  tools.append(remove);
+  card.append(identify(item),tools);
+  return card;
+}
+function recipeCard(item){
+  const card=make('article','','card');
+  const installed=apps.some(a=>a.id===item.id);
+  const control=button(installed?'Installed':'Install','install-'+item.id,()=>send('install','recipe:'+item.id),'soft');
+  control.disabled=installed;
+  const line=make('div','','row');
+  line.style.marginTop='auto';
+  const type=item.entry?'Static site':item.id==='paper'?'Offline':item.id==='uuid'?'Node.js':'Node.js + pnpm';
+  line.append(make('span',type,'mono'),control);
+  card.append(identify(item),make('p',item.description),line);
+  return card;
+}
+function library(items){
+  apps=items;
+  $('count').textContent=String(items.length);
+  $('running').textContent=items.filter(a=>a.running).length+' running';
+  $('empty').hidden=items.length>0;
+  $('apps').replaceChildren(...items.map(appCard));
+  $('catalog').replaceChildren(...catalog.map(recipeCard));
+}
+function toast(text,error=false){
+  clearTimeout(timer);
+  $('notice').textContent=text;
+  $('notice').classList.toggle('error',error);
+  $('notice').hidden=false;
+}
+function busy(value){
+  toast(({install:'Installing project…',uninstall:'Uninstalling…',stop:'Stopping app…'})[value]||'Opening…');
+  document.querySelector('main').inert=true;
+}
+function notice(result){
+  document.querySelector('main').inert=false;
+  toast(result.error||result.message,Boolean(result.error));
+  if(!result.error && result.message.startsWith('Installed ')) $('target').value='';
+  timer=setTimeout(()=>$('notice').hidden=true,result.error?7500:2500);
+}
+function checks(rows){
+  const count=rows.filter(row=>row.ok).length;
+  $('summary').textContent=count+' of '+rows.length+' checks passed';
+  $('health').replaceChildren(...rows.map(row=>{
+    const item=make('div','','check'), info=make('div');
+    info.append(make('span',row.detail,'mono'));
+    if(!row.ok)info.append(make('p',row.hint));
+    item.append(make('strong',row.name),info,make('span',row.ok?'Ready':'Check',row.ok?'ok':'missing'));
+    return item;
+  }));
+}
+window.studio={
+  init:data=>{catalog=data.recipes;picker=data.picker;$('browse').hidden=!picker;library(data.apps)},
+  library,busy,notice,checks,hover:on=>{if(on)tab('library');document.body.classList.toggle('hover',on)}
+};
+send('ready');
+</script>
+</body>
+</html>

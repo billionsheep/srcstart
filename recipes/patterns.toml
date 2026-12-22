@@ -1,0 +1,9 @@
+id = "patterns"
+name = "CSS Patterns"
+description = "Explore CSS patterns and their source."
+source = "https://github.com/LeaVerou/css3patterns"
+entry = "index.html"
+
+[window]
+width = 1100
+height = 760

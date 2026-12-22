@@ -64,7 +64,8 @@ impl Probe {
                 None
             }
             "close" | "quit" | "reload" => Some(command.trim().into()),
-            "retry" | "doctor" => {
+            "retry" | "doctor" | "recipes" | "library" | "install-paper" | "open-paper"
+            | "stop-paper" | "uninstall-paper" | "remove" | "cancel" => {
                 let _ = web.evaluate_script(&format!(
                     "document.getElementById({}).click()",
                     json!(command.trim())
