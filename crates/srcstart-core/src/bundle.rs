@@ -6,6 +6,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[cfg(windows)]
+mod shortcut;
+
 pub fn runner_name() -> &'static str {
     if cfg!(windows) {
         "srcstart-runner.exe"
@@ -59,7 +62,7 @@ pub fn destination(paths: &Paths, app: &AppManifest) -> PathBuf {
     if cfg!(target_os = "macos") {
         paths.apps.join(format!("{}.app", app.name))
     } else if cfg!(windows) {
-        paths.apps.join(format!("{}.cmd", app.name))
+        paths.apps.join(format!("{}.lnk", app.name))
     } else {
         paths.apps.join(format!("srcstart-{}.desktop", app.id))
     }
@@ -71,6 +74,17 @@ fn payload(paths: &Paths, app: &AppManifest) -> PathBuf {
     } else {
         paths.home.join("bundles").join(&app.id)
     }
+}
+
+pub fn icon_path(paths: &Paths, app: &AppManifest) -> PathBuf {
+    let name = if cfg!(target_os = "macos") {
+        "Contents/Resources/AppIcon.icns"
+    } else if cfg!(windows) {
+        "AppIcon.ico"
+    } else {
+        "AppIcon.png"
+    };
+    payload(paths, app).join(name)
 }
 
 pub fn executable(paths: &Paths, app: &AppManifest) -> PathBuf {
@@ -128,31 +142,24 @@ fn sign(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn launcher(dir: &Path, app: &AppManifest) -> String {
     let bin = dir.join(runner_name());
-    if cfg!(windows) {
-        format!(
-            "@echo off\r\nstart \"\" \"{}\"\r\n",
-            bin.display().to_string().replace('%', "%%")
-        )
-    } else {
-        let quoted = bin
-            .display()
-            .to_string()
-            .replace('\\', "\\\\\\\\")
-            .replace('"', "\\\\\"")
-            .replace('$', "\\\\$")
-            .replace('`', "\\\\`")
-            .replace('%', "%%");
-        let icon = dir.join("AppIcon.png");
-        format!(
-            "[Desktop Entry]\nType=Application\nName={}\nExec=\"{}\"\nIcon={}\nTerminal=false\nCategories=Utility;\n",
-            app.name,
-            quoted,
-            icon.display()
-        )
-    }
+    let quoted = bin
+        .display()
+        .to_string()
+        .replace('\\', "\\\\\\\\")
+        .replace('"', "\\\\\"")
+        .replace('$', "\\\\$")
+        .replace('`', "\\\\`")
+        .replace('%', "%%");
+    let icon = dir.join("AppIcon.png");
+    format!(
+        "[Desktop Entry]\nType=Application\nName={}\nExec=\"{}\"\nIcon={}\nTerminal=false\nCategories=Utility;\n",
+        app.name,
+        quoted,
+        icon.display()
+    )
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -229,8 +236,10 @@ fn publish(paths: &Paths, app: &AppManifest, replace: bool) -> Result<PathBuf> {
         fs::remove_file(db)?;
         return Err(e.into());
     }
-    #[cfg(not(target_os = "macos"))]
-    if let Err(e) = (|| -> Result<()> {
+    #[cfg(windows)]
+    let published = shortcut::create(&bundle, &dest);
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let published = (|| -> Result<()> {
         let mut shortcut = tempfile::NamedTempFile::new_in(&paths.apps)?;
         shortcut.write_all(launcher(&bundle, app).as_bytes())?;
         #[cfg(unix)]
@@ -242,7 +251,9 @@ fn publish(paths: &Paths, app: &AppManifest, replace: bool) -> Result<PathBuf> {
         }
         shortcut.persist_noclobber(&dest)?;
         Ok(())
-    })() {
+    })();
+    #[cfg(not(target_os = "macos"))]
+    if let Err(e) = published {
         fs::remove_dir_all(bundle)?;
         fs::remove_file(db)?;
         return Err(e);
@@ -268,8 +279,12 @@ pub(crate) fn verify_ownership(paths: &Paths, app: &AppManifest) -> Result<()> {
     {
         let dest = destination(paths, app);
         if dest.try_exists()? {
+            ensure!(!dest.is_symlink(), "launcher was replaced");
+            #[cfg(windows)]
+            shortcut::verify(&bundle, &dest)?;
+            #[cfg(not(windows))]
             ensure!(
-                !dest.is_symlink() && fs::read_to_string(&dest)? == launcher(&bundle, app),
+                fs::read_to_string(&dest)? == launcher(&bundle, app),
                 "launcher was replaced"
             );
         }

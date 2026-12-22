@@ -1,0 +1,9 @@
+id = "csv-lens"
+name = "CSV Lens"
+description = "Paste a CSV to chart totals by category. Python processes the rows on this Mac or PC."
+source = "builtin:csv-lens"
+runtime = "Python · standard library"
+
+[window]
+width = 840
+height = 570

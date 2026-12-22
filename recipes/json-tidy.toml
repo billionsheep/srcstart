@@ -1,0 +1,9 @@
+id = "json-tidy"
+name = "JSON Tidy"
+description = "Validate and format JSON locally. Jump to the line and column of a syntax error."
+source = "builtin:json-tidy"
+runtime = "Python · PEP 723 · uv"
+
+[window]
+width = 880
+height = 600

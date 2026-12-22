@@ -112,6 +112,22 @@ Each milestone MUST end with:
 
 ---
 
+## [x] M5.5 · Offline Python restarts, Windows shortcuts and Studio actions
+
+- Cache project dependencies inside a ready Python virtual environment. Accept tools-only `pyproject.toml` beside `requirements.txt`. Invalidate on stack, requirements, project metadata or lockfile changes.
+- Create a Windows Shell Link with the runner, icon and working directory from the private bundle. Check the fields, start the shortcut, and protect a changed shortcut on Windows CI.
+- Show the installed icon and Reveal in Studio. Offer Update for managed Git repositories and Pack for local Mac projects. Include CSV Lens and JSON Tidy as working Python recipes.
+- **Hard gate** — `scripts/verify-m5.5.sh` runs M0–M5 and checks offline dependency reuse, signed exports, native controls, rendered charts and process cleanup. macOS test windows stay below the desktop. The observer checks their WindowServer layer, process ownership, foreground status and pixels.
+- **Evidence** (2026-12-22, macOS 27.3 arm64)
+  - `SRCSTART_VERIFY_FRAMEWORKS=1 scripts/verify-m5.5.sh --record` passed in 152.404 s. M0–M5, 14 Rust tests, fmt, all-target Clippy, actionlint, DMG verification and both READMEs passed. CLI 5,009,840 bytes, runner 2,376,752 bytes. Signed install medians ranged from 95.51 to 99.15 ms. [Measurements and live CLI output](benchmarks/m5.5-macos-arm64.json).
+  - The test installed a local wheel with requirements and a Ruff-only project file. With the wheel removed, uv offline, no index and an empty cache, its imported function served HTTP 200 on 43397 in 110.5 ms (initial 244.9 ms). File and stack changes invalidated the stamp. Failed resolution, retry and rebuilding the environment passed.
+  - FastAPI with a tools-only project file went from 6.24 s to 1.04 s offline. Flask with project dependencies went from 4.54 s to 0.87 s. Times include the rendered page check. Neither restart wrote a new stamp or created a new uv cache. Vite rendered in 16.71 s. All four built-ins rendered, including a CSV aggregation and PEP 723 JSON formatting.
+  - Studio matched the installed PNG layers byte for byte after a source icon changed, updated a checkout from a local bare Git repository, and exported signed ZIPs of 1,084,783 and 1,213,317 bytes. Single-file export excluded its sibling. Reveal controls and destinations were checked without opening the user's file manager.
+  - CSV Lens returned 42 from six rows. Cmd+W removed runner 53634, Python 53636 and port 43606. A separate collision forced 43702 → 43703, then PIDs 51692 and 51694 were gone in 1,729.4 ms. The cleanroom measured native draw at 188.04 ms and WebKit snapshot at 562.24 ms. The 80 ms cold-start goal remains open.
+  - Windows x86_64 MSVC workspace Clippy passed with all targets. PowerShell field verification, launch through the actual shortcut, WebView2 and changed-link protection are wired into Windows CI. No native Windows host was available in this run.
+
+---
+
 ## [ ] M6 · Uncut 15-Second Real Screen Demo & Launch Kit (Only After M0–M5 Pass!)
 
 - **Scope**:

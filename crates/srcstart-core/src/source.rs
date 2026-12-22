@@ -199,6 +199,32 @@ pub fn install(paths: &Paths, target: &str) -> Result<(AppManifest, PathBuf)> {
     result
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Local,
+    Git,
+    Builtin,
+}
+
+/// The library refresh must not run Git or scan an entire checkout. Update
+/// and uninstall independently verify ownership and the working tree.
+pub fn kind(paths: &Paths, app: &AppManifest) -> Result<Kind> {
+    let marker = paths
+        .home
+        .join("sources")
+        .join(format!("{}.source", app.id));
+    if !marker.try_exists()? {
+        return Ok(Kind::Local);
+    }
+    let source = Source::parse(&fs::read_to_string(marker)?)?;
+    ensure!(source.id == app.id, "invalid source registration");
+    Ok(if recipe::builtin(&source.url).is_some() {
+        Kind::Builtin
+    } else {
+        Kind::Git
+    })
+}
+
 fn managed(paths: &Paths, app: &AppManifest) -> Result<Option<(Source, PathBuf, PathBuf)>> {
     let sources = paths.home.join("sources");
     let marker = sources.join(format!("{}.source", app.id));

@@ -129,6 +129,41 @@ pub fn png(image: &RgbaImage) -> Result<Vec<u8>> {
     Ok(data.into_inner())
 }
 
+/// Read the installed artwork, including the actual 128 px PNG in an ICNS.
+pub fn thumbnail(path: &std::path::Path) -> Option<Vec<u8>> {
+    if fs::metadata(path).ok()?.len() > 16 * 1024 * 1024 {
+        return None;
+    }
+    let data = fs::read(path).ok()?;
+    #[cfg(not(target_os = "macos"))]
+    {
+        let image = image::load_from_memory(&data).ok()?;
+        png(&image.thumbnail(128, 128).to_rgba8()).ok()
+    }
+    #[cfg(target_os = "macos")]
+    icns_thumbnail(&data)
+}
+
+// Avoid linking a PNG decoder into the Mac runner just to display an ICNS layer.
+#[cfg(target_os = "macos")]
+fn icns_thumbnail(data: &[u8]) -> Option<Vec<u8>> {
+    if !data.starts_with(b"icns") {
+        return None;
+    }
+    let mut rest = data.get(8..)?;
+    while rest.len() >= 8 {
+        let length = u32::from_be_bytes(rest[4..8].try_into().ok()?) as usize;
+        if length < 8 {
+            return None;
+        }
+        if &rest[..4] == b"ic07" {
+            return Some(rest.get(8..length)?.to_vec());
+        }
+        rest = rest.get(length..)?;
+    }
+    None
+}
+
 pub fn ico(image: &RgbaImage) -> Result<Vec<u8>> {
     let mut frames = Vec::new();
     for n in [16, 32, 48, 64, 128, 256] {

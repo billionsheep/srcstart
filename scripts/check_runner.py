@@ -15,7 +15,7 @@ with Window("counter", [runner], BOOT_DELAY="1.4", WORKER_PID_FILE=str(worker)) 
     native_ms = win.native["ms"]
     draw_ms = native_ms - win.event("window")["ms"]
     print(f"main → native {native_ms:.1f} ms, window built → displayed {draw_ms:.1f} ms, "
-          f"main → HTML animation frame {splash_ms:.1f} ms")
+          f"main → HTML frame {splash_ms:.1f} ms")
     assert 0 <= draw_ms < 80, draw_ms
     if native_ms >= 80:
         print("Performance target missed: cold startup to visible native frame exceeds 80 ms")

@@ -48,6 +48,9 @@ pub struct AppManifest {
     pub root: PathBuf,
     pub stack: Stack,
     pub entry: Option<PathBuf>,
+    /// Original single-file install. Pack must not collect unrelated siblings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub single_file: Option<PathBuf>,
     #[serde(deserialize_with = "command")]
     pub command: Vec<String>,
     pub port_env: String,
@@ -67,6 +70,7 @@ impl Default for AppManifest {
             root: ".".into(),
             stack: Stack::Custom,
             entry: None,
+            single_file: None,
             command: vec![],
             port_env: "PORT".into(),
             port_arg: None,
@@ -136,6 +140,12 @@ impl AppManifest {
                 && (160..=16384).contains(&self.window.height),
             "invalid window size"
         );
+        if let Some(file) = &self.single_file {
+            ensure!(
+                file.file_name() == Some(file.as_os_str()),
+                "invalid single-file target"
+            );
+        }
         if let Some(seconds) = self.timeout_secs {
             ensure!((1..=3600).contains(&seconds), "invalid timeout");
         }

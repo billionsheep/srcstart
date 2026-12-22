@@ -2,6 +2,30 @@
 use anyhow::Result;
 use std::path::Path;
 
+#[cfg(target_os = "macos")]
+pub fn installed(paths: &crate::Paths, id: &str, output: &Path) -> Result<()> {
+    use crate::{bundle, detect, source};
+    use anyhow::ensure;
+    let app = bundle::lookup(paths, id)?;
+    ensure!(
+        source::kind(paths, &app)? == source::Kind::Local,
+        "Pack requires a local project"
+    );
+    let target = match &app.single_file {
+        Some(file) => {
+            let path = app.root.join(file);
+            ensure!(!path.is_symlink() && path.is_file(), "script has moved");
+            path
+        }
+        None => app.root.clone(),
+    };
+    ensure!(
+        detect::inspect(&target)?.id == app.id,
+        "project identity changed"
+    );
+    export(&target, output)
+}
+
 #[cfg(not(target_os = "macos"))]
 pub fn export(_target: &Path, _output: &Path) -> Result<()> {
     anyhow::bail!("signed .app export requires macOS")

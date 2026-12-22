@@ -133,17 +133,27 @@ fn main() -> Result<()> {
     let paths = Paths::discover()?;
     probe.mark("manifest", json!(app.id));
     let mut event_loop = EventLoopBuilder::<Signal>::with_user_event().build();
+    #[cfg(target_os = "macos")]
+    if probe.background() {
+        mac::background(&mut event_loop);
+    }
     let proxy = event_loop.create_proxy();
     probe.mark("loop", json!(null));
     let mut boot = Some(Boot::start(paths.clone(), app.clone(), proxy.clone()));
     let window = WindowBuilder::new()
         .with_title(&app.name)
         .with_inner_size(LogicalSize::new(app.window.width, app.window.height))
+        .with_focused(!probe.background())
+        .with_focusable(!probe.background())
         .with_visible(!cfg!(target_os = "macos"))
         .build(&event_loop)?;
     probe.mark("window", json!(null));
     #[cfg(target_os = "macos")]
-    let mut first = Some(mac::FirstFrame::show(&window, &app.name)?);
+    let mut first = Some(mac::FirstFrame::show(
+        &window,
+        &app.name,
+        probe.background(),
+    )?);
     #[cfg(target_os = "macos")]
     {
         let (number, visible) = mac::info(&window);
@@ -164,6 +174,7 @@ fn main() -> Result<()> {
     let load = proxy.clone();
     let mut context = WebContext::new(Some(paths.home.join("web").join(&app.id)));
     let builder = WebViewBuilder::new_with_web_context(&mut context)
+        .with_focused(!probe.background())
         .with_html(&html)
         .with_ipc_handler(move |request| {
             if matches!(
@@ -207,7 +218,7 @@ fn main() -> Result<()> {
             builder.with_data_store_identifier(store_id(&paths, &app.id))
         }
     };
-    let web = build_webview(builder, &window)?;
+    let web = build_webview(builder, &window, &probe)?;
     #[cfg(target_os = "macos")]
     if (!probe.active() || env::var_os("SRCSTART_TEST_PERSIST").is_some())
         && objc2::available!(macos = 14.0)
@@ -230,8 +241,15 @@ fn main() -> Result<()> {
     let mut displayed = false;
     let mut close_seen = false;
     let mut error = None;
+    #[cfg(target_os = "macos")]
+    let mut restore = probe.background();
     let mut next_poll = Instant::now();
     let exit = event_loop.run_return(|event, _, flow| {
+        #[cfg(target_os = "macos")]
+        if restore && matches!(event, Event::MainEventsCleared) {
+            restore = false;
+            mac::restore_background(&window);
+        }
         if matches!(*flow, ControlFlow::ExitWithCode(_)) {
             return;
         }
@@ -271,6 +289,13 @@ fn main() -> Result<()> {
             }
             Event::UserEvent(Signal::Loaded(url)) => {
                 probe.mark("loaded", json!(url));
+                #[cfg(target_os = "macos")]
+                if !painted && !navigated && probe.background() {
+                    let sender = proxy.clone();
+                    mac::first_snapshot(&web, move || {
+                        let _ = sender.send_event(Signal::Action("snapshot".into()));
+                    });
+                }
                 None
             }
             Event::UserEvent(Signal::Failed(msg)) => {
@@ -294,11 +319,11 @@ fn main() -> Result<()> {
         };
         let mut handle = || -> Result<()> {
             match action.as_deref() {
-                Some("paint") if !navigated && !painted => {
+                Some(frame @ ("paint" | "snapshot")) if !navigated && !painted => {
                     #[cfg(target_os = "macos")]
                     first.take();
                     painted = true;
-                    probe.mark("splash", json!(null));
+                    probe.mark("splash", json!(frame));
                     #[cfg(target_os = "macos")]
                     if probe.active() {
                         let keys: Vec<_> = ["q", "r", "w", "c", "v", "a"]

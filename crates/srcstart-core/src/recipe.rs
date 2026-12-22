@@ -14,6 +14,7 @@ pub struct Recipe {
     pub name: String,
     pub description: String,
     pub source: String,
+    pub runtime: Option<String>,
     pub entry: Option<PathBuf>,
     pub timeout_secs: Option<u64>,
     pub window: Window,
@@ -26,7 +27,9 @@ pub fn all() -> Result<Vec<Recipe>> {
         };
     }
     presets!(
+        "csv-lens",
         "paper",
+        "json-tidy",
         "uuid",
         "it-tools",
         "drawio",
@@ -50,6 +53,11 @@ pub fn lookup(id: &str) -> Result<Recipe> {
 
 pub fn builtin(source: &str) -> Option<(&'static str, &'static str)> {
     match source {
+        "builtin:csv-lens" => Some(("app.py", include_str!("../../../recipes/csv-lens/app.py"))),
+        "builtin:json-tidy" => Some((
+            "main.py",
+            include_str!("../../../recipes/json-tidy/main.py"),
+        )),
         "builtin:paper" => Some((
             "index.html",
             include_str!("../../../fixtures/static-hello/index.html"),

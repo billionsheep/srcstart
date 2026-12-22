@@ -19,15 +19,15 @@ probe = root / "native"
 worker = root / "worker.pid"
 
 
-def capture_close(proc):
+def capture_close(owner):
     image = root / "window.png"
     if windows:
         sp.run(["powershell", "-NoProfile", "-File", "scripts/check_windows.ps1",
-                "-OwnerId", str(proc.pid), "-Screenshot", image], check=True, timeout=30)
+                "-OwnerId", str(owner), "-Screenshot", image], check=True, timeout=30)
     else:
         listing = sp.check_output(["wmctrl", "-lp"], text=True)
         hwnd = next(line.split()[0] for line in listing.splitlines()
-                    if line.split()[2] == str(proc.pid) and name in line)
+                    if line.split()[2] == str(owner) and name in line)
         sp.run(["import", "-window", hwnd, image], check=True, timeout=10)
         deviation = float(sp.check_output(["convert", image, "-shave", "32x48", "-colorspace",
                                            "Gray", "-format", "%[fx:standard_deviation]", "info:"]))
@@ -56,19 +56,24 @@ def verify_shutdown(rec, app_id, *workers):
 
 def window_test():
     sp.run([cli, "install", fixtures / name], check=True)
-    launch = apps / (name + ".cmd" if windows else f"srcstart-{name}.desktop")
+    launch = apps / (name + ".lnk" if windows else f"srcstart-{name}.desktop")
     payload = home / "bundles" / name
     runner = payload / ("srcstart-runner" + suffix)
-    assert str(runner) in launch.read_text()
+    assert launch.is_file() and not (apps / (name + ".cmd")).exists()
     assert (payload / ("AppIcon.ico" if windows else "AppIcon.png")).stat().st_size > 0
-    if not windows:
+    if windows:
+        argv = ["powershell", "-NoProfile", "-File", "scripts/check_shortcut.ps1",
+                "-Shortcut", launch, "-Bundle", payload]
+    else:
+        assert str(runner) in launch.read_text()
         sp.run(["desktop-file-validate", launch], check=True)
+        argv = [runner, "--smoke-hold-ms", "60000"]
     primary = preferred(name)
     with socket.socket() as busy:
         busy.bind(("127.0.0.1", primary))
         busy.listen()
-        proc = sp.Popen([runner, "--smoke-dir", probe, "--smoke-hold-ms", "60000"],
-                        env=dict(os.environ, WORKER_PID_FILE=str(worker)))
+        proc = sp.Popen(argv, env=dict(os.environ, WORKER_PID_FILE=str(worker),
+                                        SRCSTART_SMOKE_DIR=str(probe)))
         try:
             def loaded():
                 traces = (probe / "trace.jsonl").read_text().splitlines()
@@ -76,7 +81,7 @@ def window_test():
                            json.loads(e)["data"].startswith("http://127.0.0.1:") for e in traces)
             wait_for(loaded, seconds=35, proc=proc)
             rec = state(name)
-            assert rec["port"] == primary + 1 and rec["owner_pid"] == proc.pid
+            assert rec["port"] == primary + 1 and (windows or rec["owner_pid"] == proc.pid)
             assert request(rec["port"])[0] == 200
             pid = wait_for(lambda: int(worker.read_text() or "0"), proc=proc)
             assert pid != rec["pid"]
@@ -85,7 +90,7 @@ def window_test():
             assert page["title"] == "Python Counter" and "Count a little." in page["body"], page
             assert page["url"] == f'http://127.0.0.1:{rec["port"]}/' and not page["errors"]
             time.sleep(0.5)
-            capture_close(proc)
+            capture_close(rec["owner_pid"])
             assert proc.wait(timeout=6) == 0
             verify_shutdown(rec, name, pid)
         finally:
@@ -96,6 +101,17 @@ def window_test():
                 except sp.TimeoutExpired:
                     proc.kill()
                     proc.wait()
+    if windows:
+        # A changed shortcut belongs to the user. Refuse to discard it.
+        original = launch.read_bytes()
+        tamper = ("$link = (New-Object -ComObject WScript.Shell).CreateShortcut($env:TEST_LNK); "
+                  "$link.Arguments = '--changed'; $link.Save()")
+        sp.run(["powershell", "-NoProfile", "-Command", tamper], check=True,
+               env=dict(os.environ, TEST_LNK=str(launch)))
+        changed = sp.run([cli, "uninstall", name], capture_output=True, timeout=10)
+        assert changed.returncode and b"launcher arguments changed" in changed.stderr, changed
+        assert launch.is_file() and runner.is_file()
+        launch.write_bytes(original)
     sp.run([cli, "uninstall", name, "--purge-data"], check=True)
     assert not launch.exists() and not payload.exists()
     assert not any(p.is_file() for p in home.rglob("*"))

@@ -2583,11 +2583,13 @@ dependencies = [
  "resvg",
  "serde",
  "serde_json",
+ "sha2",
  "shlex",
  "tempfile",
  "tiny_http",
  "toml",
  "url",
+ "windows",
  "windows-sys 0.61.2",
 ]
 
@@ -2602,6 +2604,7 @@ dependencies = [
  "muda",
  "objc2",
  "objc2-app-kit",
+ "objc2-core-graphics",
  "objc2-foundation",
  "objc2-quartz-core",
  "objc2-web-kit",
@@ -2610,6 +2613,7 @@ dependencies = [
  "serde_json",
  "srcstart-core",
  "tao",
+ "url",
  "wry",
 ]
 

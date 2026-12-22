@@ -64,7 +64,7 @@ jobs:
       - name: Run the macOS gates and mount the packaged disk image
         if: runner.os == 'macOS'
         run: |
-          scripts/verify-m5.sh
+          scripts/verify-m5.5.sh
           mkdir -p dist
           cp .srcstart-test-home/m5.*/dist/* dist/
       - name: Check, test and build the workspace
@@ -85,7 +85,7 @@ jobs:
         run: |
           xvfb-run -a -s '-screen 0 1440x1000x24' dbus-run-session -- python3 -u scripts/check_platform.py
           scripts/package-linux.sh
-      - name: Exercise WebView2, Job Objects and the per-user installer
+      - name: Launch the desktop .lnk, exercise WebView2 and Job Objects, and check the installer
         if: runner.os == 'Windows'
         shell: pwsh
         run: |

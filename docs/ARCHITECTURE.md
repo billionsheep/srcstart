@@ -17,7 +17,7 @@ srcstart/
 │   ├── srcstart-core/          # Manifest schema (app.toml / srcstart.toml), stack detector,
 │   │                           # sticky port allocator, uv/node env builder, Auto-Doctor checks,
 │   │                           # process-group supervisor, healthcheck poller, icon pipeline,
-│   │                           # OS bundle emitters (macOS .app, Windows .lnk/stub, Linux .desktop)
+│   │                           # OS bundle emitters (macOS .app, Windows .lnk, Linux .desktop)
 │   ├── srcstart-runner/        # Lightweight (~4 MB) native window binary (tao + wry):
 │   │                           # reads bundled/linked app.toml -> renders <80ms instant splash HTML
 │   │                           # -> boots supervised backend -> navigates WebView on healthcheck OK
@@ -53,7 +53,7 @@ Given a local directory, single file, or cloned Git repository, inspect files de
      - Otherwise -> run via `uv run <file>` (if PEP 723 / `pyproject.toml` / `requirements.txt`) or `python3 <file>` with `PORT={PORT}`
    - `*.js` / `*.mjs`: `node <file>` with `PORT={PORT}`, `HOST=127.0.0.1`.
 3. **Project Directory**:
-   - Python (`pyproject.toml` or `requirements.txt` + `app.py` / `main.py` / `server.py` / `webui.py`): detect Streamlit / Gradio / FastAPI / Flask entrypoint and provision isolated `.venv` inside `$SRCSTART_HOME/envs/<app_id>` via `uv venv` + `uv pip install` (or `uv sync`).
+   - Python (`pyproject.toml` or `requirements.txt` + `app.py` / `main.py` / `server.py` / `webui.py`): detect Streamlit / Gradio / FastAPI / Flask entrypoint and provision `$SRCSTART_HOME/envs/<app_id>/venv` via `uv venv` and `uv pip install`. Only nonempty `[project].dependencies` makes `pyproject.toml` a requirements source. A SHA-256 stamp covers the stack and the names, presence, lengths and contents of `requirements.txt`, `pyproject.toml` and `uv.lock`. A matching stamp with the interpreter and `pyvenv.cfg` present bypasses uv. An interrupted install leaves no reusable stamp. PEP 723 single scripts use uv's script environment separately.
    - Node (`package.json`): detect lockfile (`pnpm-lock.yaml`, `bun.lock*`, `package-lock.json`), detect `Vite` / `Next.js` / `Astro` / generic `start` or `dev` script, pass `--port {PORT} --host 127.0.0.1` (for Vite/Astro) and `PORT={PORT}` env.
    - Pure Static (`index.html` with no backend manifest): Mode = `StaticDir`.
 
@@ -72,6 +72,8 @@ Given a local directory, single file, or cloned Git repository, inspect files de
   - On startup: scan stale `run/<app_id>.json` files from previous crashes and clean up any orphaned process group if its executable signature matches.
 - **Windows (Cross-platform target)**:
   - Assign spawned child to a Win32 Job Object configured with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`.
+
+On Windows the desktop shortcut `<DisplayName>.lnk` uses the Shell Link API. Its working directory is `$SRCSTART_HOME/bundles/<app_id>`. The target is `srcstart-runner.exe` there, with `AppIcon.ico` at index zero and no arguments. Uninstall reads these fields back before removing the shortcut.
 
 ### 3.4 Native App Bundle Layout (macOS `.app` First-Class Citizen)
 

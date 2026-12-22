@@ -1,8 +1,10 @@
 //! Construct a launch command without writing virtualenvs or node_modules into the project.
 use crate::{AppManifest, Paths, Stack, detect::package_manager};
 use anyhow::{Context, Result, ensure};
+use sha2::{Digest, Sha256};
 use std::{
     env, fs,
+    io::Write,
     path::{Path, PathBuf},
     process::Command,
 };
@@ -147,6 +149,50 @@ fn node_root(
     Ok(work)
 }
 
+/// Include file boundaries and missing files so that creating an empty input
+/// also invalidates the cache. Never persist private index URLs from requirements.
+fn python_inputs(root: &Path, stack: Stack) -> Result<([u8; 32], Vec<&'static str>)> {
+    let mut hash = Sha256::new();
+    hash.update(b"srcstart-python-v1");
+    hash.update(serde_json::to_vec(&stack)?);
+    let mut requirements = Vec::new();
+    for name in ["requirements.txt", "pyproject.toml", "uv.lock"] {
+        hash.update(name);
+        let path = root.join(name);
+        if !path.try_exists()? {
+            hash.update([0]);
+            continue;
+        }
+        let bytes = fs::read(&path).with_context(|| format!("read {}", path.display()))?;
+        hash.update([1]);
+        hash.update((bytes.len() as u64).to_le_bytes());
+        hash.update(&bytes);
+        if name == "pyproject.toml" {
+            let doc: toml::Value = toml::from_slice(&bytes).context("read pyproject.toml")?;
+            if let Some(deps) = doc.get("project").and_then(|p| p.get("dependencies")) {
+                let deps = deps
+                    .as_array()
+                    .context("project.dependencies must be an array")?;
+                if !deps.is_empty() {
+                    requirements.extend(["-r", name]);
+                }
+            }
+        } else if name == "requirements.txt" {
+            requirements.extend(["-r", name]);
+        }
+    }
+    if requirements.is_empty() {
+        match stack {
+            Stack::Streamlit => requirements.push("streamlit"),
+            Stack::Fastapi => requirements.extend(["fastapi", "uvicorn"]),
+            Stack::Flask => requirements.push("flask"),
+            Stack::Gradio => requirements.push("gradio"),
+            _ => {}
+        }
+    }
+    Ok((hash.finalize().into(), requirements))
+}
+
 fn python(
     app: &AppManifest,
     env: &Path,
@@ -169,39 +215,31 @@ fn python(
     } else {
         "python"
     });
-    if !py.is_file() {
-        fs::create_dir_all(env)?;
-        let mut cmd = command("uv", &app.root)?;
-        cmd.args(["venv", "--allow-existing"]).arg(&venv);
-        setup("Creating an isolated Python environment", cmd)?;
-    }
-    let mut deps = command("uv", &app.root)?;
-    deps.args(["pip", "install", "--python"]).arg(&py);
-    let mut required = false;
-    for file in ["requirements.txt", "pyproject.toml"] {
-        if app.root.join(file).is_file() {
-            deps.args(["-r", file]);
-            required = true;
+    let (inputs, requirements) = python_inputs(&app.root, app.stack)?;
+    let stamp = venv.join(".srcstart-inputs");
+    let ready = py.is_file() && venv.join("pyvenv.cfg").is_file();
+    if !ready || fs::read(&stamp).ok().as_deref() != Some(inputs.as_slice()) {
+        // An interrupted install may already have changed the old environment.
+        if stamp.try_exists()? {
+            fs::remove_file(&stamp)?;
         }
-    }
-    if !required {
-        match app.stack {
-            Stack::Streamlit => {
-                deps.arg("streamlit");
-            }
-            Stack::Fastapi => {
-                deps.args(["fastapi", "uvicorn"]);
-            }
-            Stack::Flask => {
-                deps.arg("flask");
-            }
-            Stack::Gradio => {
-                deps.arg("gradio");
-            }
-            _ => {}
+        if !ready {
+            fs::create_dir_all(env)?;
+            let mut cmd = command("uv", &app.root)?;
+            cmd.args(["venv", "--allow-existing"]).arg(&venv);
+            setup("Creating an isolated Python environment", cmd)?;
         }
+        if !requirements.is_empty() {
+            let mut deps = command("uv", &app.root)?;
+            deps.args(["pip", "install", "--python"])
+                .arg(&py)
+                .args(requirements);
+            setup("Resolving Python dependencies", deps)?;
+        }
+        let mut tmp = tempfile::NamedTempFile::new_in(&venv)?;
+        tmp.write_all(&inputs)?;
+        tmp.persist(&stamp)?;
     }
-    setup("Resolving Python dependencies", deps)?;
     let mut cmd = command(py.to_str().context("invalid Python path")?, &app.root)?;
     cmd.env("VIRTUAL_ENV", &venv).env(
         "PATH",
@@ -273,4 +311,39 @@ pub(super) fn prepare(
         .env("PORT", &value)
         .env(&app.port_env, &value);
     Ok(cmd)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn python_inputs_distinguish_stack_and_project_metadata() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let file = dir.join("pyproject.toml");
+        fs::write(&file, "[tool.ruff]\nline-length=88\n").unwrap();
+        let (plain, args) = python_inputs(dir, Stack::Python).unwrap();
+        assert!(args.is_empty());
+        let (web, args) = python_inputs(dir, Stack::Fastapi).unwrap();
+        assert_ne!(plain, web);
+        assert_eq!(args, ["fastapi", "uvicorn"]);
+        fs::write(dir.join("requirements.txt"), "").unwrap();
+        assert_eq!(
+            python_inputs(dir, Stack::Python).unwrap().1,
+            ["-r", "requirements.txt"]
+        );
+        for project in ["[project]\nname='hello'", "[project]\ndependencies=[]"] {
+            fs::write(&file, project).unwrap();
+            assert_eq!(
+                python_inputs(dir, Stack::Python).unwrap().1,
+                ["-r", "requirements.txt"]
+            );
+        }
+        fs::write(&file, "[project]\ndependencies=['fastapi']").unwrap();
+        let (before, args) = python_inputs(dir, Stack::Python).unwrap();
+        assert_eq!(args, ["-r", "requirements.txt", "-r", "pyproject.toml"]);
+        fs::write(dir.join("uv.lock"), "").unwrap();
+        assert_ne!(before, python_inputs(dir, Stack::Python).unwrap().0);
+    }
 }

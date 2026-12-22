@@ -1,0 +1,59 @@
+{
+  "date": "2026-12-22",
+  "macos": "27.3",
+  "arch": "arm64",
+  "version": "srcstart 0.1.0",
+  "recipes": [
+    "csv-lens\tCSV Lens\tbuiltin:csv-lens",
+    "paper\tPaper\tbuiltin:paper",
+    "json-tidy\tJSON Tidy\tbuiltin:json-tidy",
+    "uuid\tUUID Desk\tbuiltin:uuid",
+    "it-tools\tIT Tools\thttps://github.com/CorentinTh/it-tools",
+    "drawio\tdraw.io\thttps://github.com/jgraph/drawio",
+    "markdown-it\tMarkdown Preview\thttps://github.com/markdown-it/markdown-it.github.io",
+    "mermaid\tMermaid Live Editor\thttps://github.com/mermaid-js/mermaid-live-editor",
+    "clippy\tClippy\thttps://github.com/bennettfeely/clippy",
+    "patterns\tCSS Patterns\thttps://github.com/LeaVerou/css3patterns"
+  ],
+  "bytes": {
+    "srcstart": 5009840,
+    "srcstart-runner": 2376752
+  },
+  "install_ms": {
+    "static-hello": [
+      98.98,
+      102.52,
+      99.15
+    ],
+    "py-http-tool": [
+      112.65,
+      97.43,
+      95.47
+    ],
+    "py-uv-pep723": [
+      98.12,
+      95.51,
+      95.37
+    ],
+    "node-web-tool": [
+      96.77,
+      97.85,
+      106.56
+    ]
+  },
+  "sticky_port": 43334,
+  "native_ms": 188.04,
+  "html_ms": 562.24,
+  "idle_rss_kib": [
+    90800,
+    90800,
+    90800,
+    90800,
+    90800
+  ],
+  "close_ms": {
+    "py-http-tool": 524.08,
+    "py-uv-pep723": 491.83,
+    "node-web-tool": 189.83
+  }
+}

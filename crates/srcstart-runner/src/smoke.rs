@@ -29,6 +29,15 @@ impl Probe {
         })
     }
 
+    #[cfg(target_os = "macos")]
+    pub fn archive(&self, id: &str) -> Option<PathBuf> {
+        self.dir.as_ref().map(|dir| dir.join(format!("{id}.zip")))
+    }
+
+    pub fn background(&self) -> bool {
+        cfg!(target_os = "macos") && self.dir.is_some()
+    }
+
     pub fn active(&self) -> bool {
         self.dir.is_some() || self.hold.is_some()
     }
@@ -65,7 +74,9 @@ impl Probe {
             }
             "close" | "quit" | "reload" => Some(command.trim().into()),
             "retry" | "doctor" | "recipes" | "library" | "install-paper" | "open-paper"
-            | "stop-paper" | "uninstall-paper" | "remove" | "cancel" => {
+            | "stop-paper" | "uninstall-paper" | "remove" | "cancel" | "update-journal"
+            | "pack-solo" | "pack-py-http-tool" | "install-csv-lens" | "open-csv-lens"
+            | "analyze" | "sample" | "format" | "compact" => {
                 let _ = web.evaluate_script(&format!(
                     "document.getElementById({}).click()",
                     json!(command.trim())
@@ -86,6 +97,13 @@ impl Probe {
                         title:document.title, url:location.href, body:document.body.innerText,
                         width:innerWidth, height:innerHeight,
                         note:document.querySelector('textarea')?.value,
+                        cards:[...document.querySelectorAll('#apps article')].map(card=>({
+                            id:card.id,buttons:[...card.querySelectorAll('button')].map(b=>b.id),
+                            image:card.querySelector('img')?.src,
+                            pixels:card.querySelector('img')?.naturalWidth
+                        })),
+                        overflow:document.documentElement.scrollWidth>innerWidth ||
+                          [...document.querySelectorAll('.tools')].some(t=>t.scrollWidth>t.clientWidth),
                         errors:window.__srcstartErrors || []
                     })"#,
                         move |s| {

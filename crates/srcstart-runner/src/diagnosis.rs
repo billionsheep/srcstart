@@ -1,5 +1,5 @@
 use serde_json::json;
-use std::{fs, path::Path};
+use std::path::Path;
 
 pub fn hint(message: &str) -> &'static str {
     let text = message.to_lowercase();
@@ -31,31 +31,20 @@ fn inline(text: &str) -> String {
     json!(text).to_string().replace('<', "\\u003c")
 }
 
-fn bundled_icon(path: &Path) -> Option<String> {
-    use base64::{Engine, engine::general_purpose::STANDARD};
-    let data = fs::read(path).ok()?;
-    let mut rest = data.get(8..)?;
-    while rest.len() >= 8 {
-        let length = u32::from_be_bytes(rest[4..8].try_into().ok()?) as usize;
-        if length < 8 {
-            return None;
-        }
-        if &rest[..4] == b"ic08" {
-            return Some(format!(
-                "data:image/png;base64,{}",
-                STANDARD.encode(rest.get(8..length)?)
-            ));
-        }
-        rest = rest.get(length..)?;
-    }
-    None
-}
-
 pub fn html(name: &str, resources: &Path) -> String {
     include_str!("launch.html")
         .replace(
             "__ICON__",
-            &inline(&bundled_icon(&resources.join("AppIcon.icns")).unwrap_or_default()),
+            &inline(
+                &srcstart_runner::icon_data(&resources.join(if cfg!(windows) {
+                    "AppIcon.ico"
+                } else if cfg!(target_os = "macos") {
+                    "AppIcon.icns"
+                } else {
+                    "AppIcon.png"
+                }))
+                .unwrap_or_default(),
+            ),
         )
         .replace("__NAME__", &inline(name))
 }

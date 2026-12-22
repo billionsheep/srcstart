@@ -6,7 +6,7 @@ import statistics
 from pathlib import Path
 from system_checks import preferred, root
 
-snapshot = Path("docs/benchmarks/m5-macos-arm64.json")
+snapshot = Path("docs/benchmarks/m5.5-macos-arm64.json")
 start = "<!-- measured:start -->"
 end = "<!-- measured:end -->"
 
@@ -22,8 +22,8 @@ def render(data, zh):
         ("`srcstart` " + label("with Studio", "含 Studio"), f'{size["srcstart"] / 1e6:.3f} MB'),
         ("`srcstart-runner`", f'{size["srcstart-runner"] / 1e6:.3f} MB'),
         (label("Idle runner RSS", "静态页面空闲时的运行器 RSS"), f"{rss:.1f} MiB"),
-        (label("Entry to visible native window", "进程入口到原生窗口可见"), f'{data["native_ms"]:.1f} ms'),
-        (label("Entry to first HTML frame", "进程入口到 HTML 首帧"), f'{data["html_ms"]:.1f} ms'),
+        (label("Entry to native splash draw", "进程入口到原生启动页绘制"), f'{data["native_ms"]:.1f} ms'),
+        (label("Entry to first HTML frame in WebKit", "进程入口到 WebKit 的 HTML 首帧"), f'{data["html_ms"]:.1f} ms'),
         (label("Static origin after restart", "静态应用重启后的地址"), f'`http://127.0.0.1:{data["sticky_port"]}/`'),
     ]
     rows.extend((label("Signed install", "签名安装") + f" · `{name}`", f"{statistics.median(ms):.1f} ms")
@@ -36,10 +36,10 @@ def render(data, zh):
     n = len(next(iter(installs.values())))
     k = len(data["idle_rss_kib"])
     method = label(
-        f"Install times are medians of {n} local runs per fixture, including signing. "
+        f"Test windows ran below the desktop without taking focus. Install times are medians of {n} local runs per fixture, including signing. "
         f"Idle RSS is the median of {k} `ps` samples of the static app’s runner before screenshot capture. "
         "Separate WebKit processes are excluded. Each close was followed by process and listener checks.",
-        f"每个本地样例签名安装 {n} 次，取中位数。静态页面加载后、截图前，用 `ps` 采集运行器 RSS "
+        f"验收窗口在桌面下方运行，不抢占焦点。每个本地样例签名安装 {n} 次，取中位数。静态页面加载后、截图前，用 `ps` 采集运行器 RSS "
         f"{k} 次，取中位数，不含独立 WebKit 进程。每次关窗后都复查了进程和监听端口。")
     link = label("Raw measurements", "原始测量记录")
     transcript = ["```text", "$ srcstart --version", data["version"], "$ srcstart recipes",
@@ -83,7 +83,7 @@ def check_docs(record=False):
         # Protocol names, architecture identifiers and local paths are not measurements.
         prose = re.sub(r'\]\([^)]+\)', ']', before + after)
         for name in ("WebView2", "WebKitGTK 4.1", "PEP 723", "127.0.0.1", "x86_64",
-                     "arm64", "scripts/verify-m5.sh", "SRCSTART_VERIFY_FRAMEWORKS=1"):
+                     "arm64", "scripts/verify-m5.5.sh", "scripts/verify-m5.sh", "SRCSTART_VERIFY_FRAMEWORKS=1"):
             prose = prose.replace(name, "")
         assert not re.search(r"\d", prose), f"untracked numeric claim in {path}"
         for link in re.findall(r'\]\(([^)]+)\)', path.read_text()):

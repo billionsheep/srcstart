@@ -22,6 +22,7 @@ def index():
 """,
         "page.html": page.replace("Project", "FastAPI sample"),
         "requirements.txt": "fastapi>=0.115,<1\nuvicorn>=0.32,<1\n",
+        "pyproject.toml": "[tool.ruff]\nline-length = 96\n",
     },
     "flask": {
         "app.py": """from flask import Flask
@@ -33,7 +34,7 @@ def index():
     return open("page.html").read()
 """,
         "page.html": page.replace("Project", "Flask sample"),
-        "requirements.txt": "Flask>=3,<4\n",
+        "pyproject.toml": "[project]\nname='flask-tool'\nversion='0.1'\ndependencies=['Flask>=3,<4']\n",
     },
     "vite": {
         "package.json": '{"private":true,"scripts":{"dev":"vite"},"devDependencies":{"vite":"^7.0.0"}}',
@@ -74,6 +75,18 @@ for kind, files in sources.items():
             assert (env / "venv/pyvenv.cfg").is_file()
         print(f"{kind}: setup to checked page {(time.perf_counter()-start):.2f}s")
         win.close(name)
+    if kind != "vite":
+        stamp = env / "venv/.srcstart-inputs"
+        timestamp = stamp.stat().st_mtime_ns
+        empty = root / (kind + "-offline-cache")
+        start = time.perf_counter()
+        with Window(name + "-offline", [executable(name)], UV_OFFLINE="1", UV_NO_INDEX="1",
+                    UV_CACHE_DIR=str(empty)) as win:
+            page_data = win.rendered(name, title)
+            assert title in page_data["body"] and not empty.exists()
+            assert stamp.stat().st_mtime_ns == timestamp
+            print(f"{kind}: offline restart to checked page {(time.perf_counter()-start):.2f}s")
+            win.close(name)
     assert set(p.name for p in directory.iterdir()) == set(files)
     assert all((directory / path).read_text() == text for path, text in files.items())
     purge(name)

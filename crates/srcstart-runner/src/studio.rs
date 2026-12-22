@@ -8,11 +8,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use srcstart_core::{Paths, bundle, doctor, recipe, source, supervisor};
 use std::{
+    collections::HashMap,
     env, fs,
     path::PathBuf,
     process::{Command, Stdio},
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 use tao::{
     dpi::LogicalSize,
@@ -37,19 +38,109 @@ enum Signal {
     Hover(bool),
 }
 
-fn library(paths: &Paths) -> Result<Value> {
-    let items:Vec<_>=bundle::list(paths)?.into_iter().map(|a| {
-        json!({"id":a.id,"name":a.name,"stack":a.stack,"running":supervisor::state(paths,&a.id).is_ok()})
-    }).collect();
-    Ok(json!(items))
+type Icons = HashMap<PathBuf, (SystemTime, String)>;
+
+fn library(paths: &Paths, icons: &mut Icons) -> Result<Value> {
+    let mut items = Vec::new();
+    let mut refreshed = Icons::new();
+    for app in bundle::list(paths)? {
+        let path = bundle::icon_path(paths, &app);
+        if let Ok(modified) = fs::metadata(&path).and_then(|m| m.modified()) {
+            let cached = icons.remove(&path).filter(|(time, _)| *time == modified);
+            if let Some(icon) =
+                cached.or_else(|| crate::icon_data(&path).map(|data| (modified, data)))
+            {
+                refreshed.insert(path.clone(), icon);
+            }
+        }
+        let origin = source::kind(paths, &app).ok();
+        let state = supervisor::state(paths, &app.id).ok();
+        items.push(json!({
+            "id": app.id, "name": app.name, "stack": app.stack,
+            "icon": refreshed.get(&path).map(|(_, data)| data),
+            "running": state.is_some(), "port": state.as_ref().map(|s| s.port),
+            "update": origin == Some(source::Kind::Git),
+            "pack": cfg!(target_os = "macos") && origin == Some(source::Kind::Local)
+        }));
+    }
+    *icons = refreshed;
+    Ok(Value::Array(items))
 }
 
-fn perform(paths: &Paths, msg: Action) -> Result<String> {
+fn reveal(path: &std::path::Path) -> Result<()> {
+    ensure!(path.exists(), "launcher missing");
+    #[cfg(target_os = "macos")]
+    ensure!(
+        Command::new("/usr/bin/open")
+            .arg("-R")
+            .arg(path)
+            .status()?
+            .success(),
+        "Finder could not show the app"
+    );
+    #[cfg(windows)]
+    Command::new("explorer.exe")
+        .arg("/select,")
+        .arg(path)
+        .spawn()
+        .map(|mut child| {
+            thread::spawn(move || {
+                let _ = child.wait();
+            });
+        })?;
+    #[cfg(target_os = "linux")]
+    {
+        let uri =
+            url::Url::from_file_path(path).map_err(|_| anyhow::anyhow!("invalid desktop path"))?;
+        let result = Command::new("dbus-send")
+            .args([
+                "--session",
+                "--type=method_call",
+                "--print-reply",
+                "--dest=org.freedesktop.FileManager1",
+                "/org/freedesktop/FileManager1",
+                "org.freedesktop.FileManager1.ShowItems",
+                &format!("array:string:{uri}"),
+                "string:",
+            ])
+            .output();
+        if !result.is_ok_and(|out| out.status.success()) {
+            open::that_detached(path.parent().context("missing desktop directory")?)?;
+        }
+    }
+    Ok(())
+}
+
+fn perform(paths: &Paths, msg: Action, output: Option<PathBuf>) -> Result<String> {
     let id = &msg.value;
+    if let Some(output) = output {
+        #[cfg(target_os = "macos")]
+        {
+            ensure!(msg.kind == "pack", "unexpected archive destination");
+            srcstart_core::pack::installed(paths, id, &output)?;
+            return Ok(format!("Exported {}", output.display()));
+        }
+        #[cfg(not(target_os = "macos"))]
+        bail!("unsupported output {}", output.display());
+    }
     match msg.kind.as_str() {
         "install" => {
             let (app, _) = source::install(paths, id)?;
             Ok(format!("Installed {}", app.name))
+        }
+        "reveal" => {
+            let app = bundle::lookup(paths, id)?;
+            reveal(&bundle::destination(paths, &app))?;
+            Ok(format!("Located {}", app.name))
+        }
+        "update" => {
+            let app = bundle::lookup(paths, id)?;
+            ensure!(
+                source::kind(paths, &app)? == source::Kind::Git,
+                "Update requires a managed repository"
+            );
+            let updated = source::update(paths, id)?;
+            Ok(format!("Updated {}", updated.name))
         }
         "open" => {
             let app = bundle::lookup(paths, id)?;
@@ -112,11 +203,22 @@ pub fn run(paths: Paths) -> Result<()> {
         None,
     )?;
     let mut events = EventLoopBuilder::<Signal>::with_user_event().build();
+    #[cfg(target_os = "macos")]
+    if probe.background() {
+        crate::mac::background(&mut events);
+    }
     let window = WindowBuilder::new()
+        .with_visible(!probe.background())
+        .with_focused(!probe.background())
+        .with_focusable(!probe.background())
         .with_title("SrcStart Studio")
         .with_inner_size(LogicalSize::new(1100, 760))
         .with_min_inner_size(LogicalSize::new(720, 510))
         .build(&events)?;
+    #[cfg(target_os = "macos")]
+    if probe.background() {
+        crate::mac::show_behind_desktop(&window);
+    }
     let proxy = events.create_proxy();
     #[cfg(target_os = "macos")]
     let _menu = {
@@ -137,6 +239,7 @@ pub fn run(paths: Paths) -> Result<()> {
     let sender = proxy.clone();
     let drag = proxy.clone();
     let builder = WebViewBuilder::new()
+        .with_focused(!probe.background())
         .with_html(include_str!("studio.html"))
         .with_incognito(true)
         .with_navigation_handler(|url| url == "about:blank" || url.is_empty())
@@ -172,14 +275,22 @@ pub fn run(paths: Paths) -> Result<()> {
     } else {
         builder
     };
-    let web = build_webview(builder, &window)?;
+    let web = build_webview(builder, &window, &probe)?;
+    let mut icons = Icons::new();
     let mut last = Value::Null;
     let mut loaded = false;
     let mut busy = false;
+    #[cfg(target_os = "macos")]
+    let mut restore = probe.background();
     let mut next = Instant::now();
     let mut refresh = Instant::now();
     let mut error = None;
     let code = events.run_return(|event, _, flow| {
+        #[cfg(target_os = "macos")]
+        if restore && matches!(event, Event::MainEventsCleared) {
+            restore = false;
+            crate::mac::restore_background(&window);
+        }
         if matches!(*flow, ControlFlow::ExitWithCode(_)) {
             return;
         }
@@ -219,7 +330,7 @@ pub fn run(paths: Paths) -> Result<()> {
                     *flow = ControlFlow::WaitUntil(next);
                     if loaded && !busy && Instant::now() >= refresh {
                         refresh = Instant::now() + Duration::from_millis(600);
-                        let snapshot = library(&paths)?;
+                        let snapshot = library(&paths, &mut icons)?;
                         if last != snapshot {
                             call(&web, "library", snapshot.clone())?;
                             last = snapshot;
@@ -238,7 +349,7 @@ pub fn run(paths: Paths) -> Result<()> {
             let action = match action.kind.as_str() {
                 "ready" => {
                     loaded = true;
-                    last = library(&paths)?;
+                    last = library(&paths, &mut icons)?;
                     let data = json!({
                         "apps":last,
                         "recipes":recipe::all()?,
@@ -277,12 +388,35 @@ pub fn run(paths: Paths) -> Result<()> {
             if busy {
                 return Ok(());
             }
+            #[cfg(target_os = "macos")]
+            let output = if action.kind == "pack" {
+                let app = bundle::lookup(&paths, &action.value)?;
+                ensure!(
+                    source::kind(&paths, &app)? == source::Kind::Local,
+                    "Pack requires a local project"
+                );
+                let Some(path) = probe
+                    .archive(&app.id)
+                    .or_else(|| crate::mac::choose_archive(&app.name))
+                else {
+                    return Ok(());
+                };
+                ensure!(
+                    path.extension().is_some_and(|s| s == "zip"),
+                    "Choose a .zip destination"
+                );
+                Some(path)
+            } else {
+                None
+            };
+            #[cfg(not(target_os = "macos"))]
+            let output = None;
             busy = true;
             call(&web, "busy", json!(action.kind))?;
             let sender = proxy.clone();
             let paths = paths.clone();
             thread::spawn(move || {
-                let _ = sender.send_event(Signal::Finished(perform(&paths, action)));
+                let _ = sender.send_event(Signal::Finished(perform(&paths, action, output)));
             });
             Ok(())
         };

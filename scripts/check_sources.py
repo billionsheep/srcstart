@@ -1,11 +1,13 @@
 """Managed repo update, recipe installation, isolated portable launch."""
+import http.client
+import json
 import os
 import shutil
 import subprocess as sp
 import time
 import zipfile
 from native_checks import Window, build_observer
-from system_checks import apps, cli, fixtures, home, root
+from system_checks import apps, cli, fixtures, home, root, state
 
 
 def git(cwd, *args):
@@ -76,19 +78,50 @@ def source():
     print("updated source rendered, rejected dirty update and rolled back incompatible rename")
 
 
+def post(app_id, path, content, body, expected=200):
+    connection = http.client.HTTPConnection("127.0.0.1", state(app_id)["port"], timeout=3)
+    try:
+        connection.request("POST", path, body.encode(), {"Content-Type": content})
+        response = connection.getresponse()
+        data = response.read().decode()
+        assert response.status == expected, (response.status, data)
+        return data
+    finally:
+        connection.close()
+
+
 def recipes():
     catalog = run("recipes").splitlines()
     assert len(catalog) >= 6 and any(row.startswith("it-tools\t") for row in catalog)
     assert "unknown recipe" in run("install", "recipe:undefined", ok=False)
-    for slug, name, title in [("paper", "Paper", "Paper · Static Hello"), ("uuid", "UUID Desk", "Node UUID")]:
+    embedded = [("paper", "Paper", "Paper · Static Hello"), ("uuid", "UUID Desk", "Node UUID"),
+                ("csv-lens", "CSV Lens", "CSV Lens"), ("json-tidy", "JSON Tidy", "JSON Tidy")]
+    assert {slug for slug, _, _ in embedded} == {row.split("\t")[0] for row in catalog if "builtin:" in row}
+    for slug, name, title in embedded:
         run("install", f"recipe:{slug}")
         app = apps / f"{name}.app"
         verify(app)
         with Window(slug,[app / "Contents/MacOS/srcstart-runner"]) as win:
             win.rendered(slug, title)
+            if slug == "csv-lens":
+                rows = 'Category,Sales\n"Tea, black",3\nCoffee,6\n"Tea, black",4'
+                result = json.loads(post(slug, "/analyze", "text/csv", rows))
+                assert result["total"] == 13 and result["groups"] == [["Tea, black", 7], ["Coffee", 6]]
+                assert "Row 2" in post(slug, "/analyze", "text/csv", "A,B\na,NaN", 400)
+                win.send("analyze")
+                time.sleep(0.3)
+                data = win.capture("chart")
+                assert "6 rows · 4 groups" in data["body"] and "42" in data["body"], data
+            if slug == "json-tidy":
+                assert "Line 2" in post(slug, "/format", "application/json", '{\ninvalid}', 400)
+                assert post(slug, "/compact", "application/json", '{ "a": [1, 2] }') == '{"a":[1,2]}'
+                win.send("format")
+                time.sleep(0.3)
+                data = win.capture("formatted")
+                assert "Valid JSON" in data["body"] and '\n  "project"' in data["note"], data
             win.close(slug)
         run("uninstall",slug,"--purge-data")
-    print(f"{len(catalog)} recipes, both built-in recipes rendered, no checkout required")
+    print(f"{len(catalog)} recipes, all {len(embedded)} built-in recipes rendered, no checkout required")
 
 
 def portable(install_first=False):

@@ -177,10 +177,11 @@ def startup_failures():
     print("early exit: stderr captured, logs rotated, no stale state")
 
 
-check_doctor()
-tree_test()
-crash_test()
-crash_test(kill_guard=True)
-environments()
-startup_failures()
-assert not list((home / "run").iterdir())
+if __name__ == "__main__":
+    check_doctor()
+    tree_test()
+    crash_test()
+    crash_test(kill_guard=True)
+    environments()
+    startup_failures()
+    assert not list((home / "run").iterdir())

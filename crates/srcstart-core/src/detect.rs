@@ -91,6 +91,11 @@ pub fn inspect(target: &Path) -> Result<AppManifest> {
         "srcstart.toml root must be the project directory"
     );
     app.root = root.to_owned();
+    app.single_file = if directory {
+        None
+    } else {
+        target.file_name().map(PathBuf::from)
+    };
     if app.name.is_empty() {
         app.name = name.into();
     }

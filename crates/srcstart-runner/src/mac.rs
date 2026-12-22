@@ -21,6 +21,52 @@ fn native(window: &Window) -> &NSWindow {
     unsafe { &*window.ns_window().cast::<NSWindow>() }
 }
 
+/// A real WindowServer surface below the desktop. Smoke tests must never
+/// activate the app, take keyboard input, or intercept the user's clicks.
+pub fn background<T>(events: &mut tao::event_loop::EventLoop<T>) {
+    use tao::platform::macos::{
+        ActivationPolicy, EventLoopExtMacOS, EventLoopWindowTargetExtMacOS,
+    };
+    events.set_activate_ignoring_other_apps(false);
+    events.set_activation_policy(ActivationPolicy::Prohibited);
+    events.set_activation_policy_at_runtime(ActivationPolicy::Prohibited);
+}
+
+/// LaunchServices hides regular .app bundles when they drop their Dock
+/// presence. Reorder only our non-key surface once tao finishes launching.
+pub fn restore_background(window: &Window) {
+    let mtm = MainThreadMarker::new().expect("AppKit thread");
+    let app = NSApplication::sharedApplication(mtm);
+    app.setActivationPolicy(objc2_app_kit::NSApplicationActivationPolicy::Accessory);
+    app.unhideWithoutActivation();
+    show_behind_desktop(window);
+}
+
+pub fn show_behind_desktop(window: &Window) {
+    use objc2_app_kit::NSWindowCollectionBehavior as Behavior;
+    use objc2_core_graphics::{CGWindowLevelForKey, CGWindowLevelKey};
+    let win = native(window);
+    win.setIgnoresMouseEvents(true);
+    win.setCollectionBehavior(Behavior::Stationary | Behavior::IgnoresCycle);
+    win.setLevel(CGWindowLevelForKey(CGWindowLevelKey::DesktopWindowLevelKey) as isize - 1);
+    win.orderFront(None);
+}
+
+/// WebKit can pause animation frames while another window covers the entire
+/// view. Wait for real WebKit pixels in that case, without activating the app.
+pub fn first_snapshot(web: &WebView, done: impl Fn() + 'static) {
+    let capture = RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
+        if !image.is_null() && error.is_null() {
+            done();
+        }
+    });
+    // SAFETY: main thread. WebKit retains the completion block.
+    unsafe {
+        web.webview()
+            .takeSnapshotWithConfiguration_completionHandler(None, &capture);
+    }
+}
+
 pub fn close(window: &Window) {
     native(window).performClose(None);
 }
@@ -37,7 +83,7 @@ pub struct FirstFrame {
 }
 
 impl FirstFrame {
-    pub fn show(window: &Window, name: &str) -> Result<Self> {
+    pub fn show(window: &Window, name: &str, background: bool) -> Result<Self> {
         let mtm = MainThreadMarker::new().context("AppKit requires main thread")?;
         let win = native(window);
         let view = win.contentView().context("missing content view")?;
@@ -70,7 +116,11 @@ impl FirstFrame {
             view.addSubview(&label);
             labels.push(label);
         }
-        win.makeKeyAndOrderFront(None);
+        if background {
+            show_behind_desktop(window);
+        } else {
+            win.makeKeyAndOrderFront(None);
+        }
         win.display();
         objc2_quartz_core::CATransaction::flush();
         Ok(Self { labels, icon })
@@ -209,6 +259,23 @@ pub fn menu_action(key: &str, perform: bool) -> bool {
         }
     }
     false
+}
+
+pub fn choose_archive(name: &str) -> Option<PathBuf> {
+    use objc2_app_kit::{NSModalResponseOK, NSSavePanel};
+    let panel = NSSavePanel::savePanel(MainThreadMarker::new()?);
+    panel.setNameFieldStringValue(&NSString::from_str(&format!("{name}.zip")));
+    panel.setMessage(Some(&NSString::from_str(
+        "Export a signed app with its source. Review the archive before sharing.",
+    )));
+    if panel.runModal() != NSModalResponseOK {
+        return None;
+    }
+    let mut path = PathBuf::from(panel.URL()?.path()?.to_string());
+    if path.extension().is_none() {
+        path.set_extension("zip");
+    }
+    Some(path)
 }
 
 pub fn choose_project() -> Option<String> {

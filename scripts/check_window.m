@@ -14,7 +14,13 @@ int main(int argc, char **argv) {
             if ([window[(__bridge NSString *)kCGWindowOwnerPID] intValue] == pid &&
                 [window[(__bridge NSString *)kCGWindowNumber] intValue] == number) {
                 NSDictionary *bounds = window[(__bridge NSString *)kCGWindowBounds];
-                visible = [bounds[@"Width"] intValue] >= 200 && [bounds[@"Height"] intValue] >= 150;
+                NSInteger layer = [window[(__bridge NSString *)kCGWindowLayer] integerValue];
+                if (layer >= CGWindowLevelForKey(kCGDesktopWindowLevelKey) ||
+                    NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier == pid) {
+                    fprintf(stderr, "Unsafe layer %ld or foreground=%d\n", (long)layer,
+                            NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier == pid); return 6;
+                }
+                visible = [window[(__bridge NSString *)kCGWindowIsOnscreen] boolValue] && [bounds[@"Width"] intValue] >= 200 && [bounds[@"Height"] intValue] >= 150;
             }
         }
         if (!visible) { fprintf(stderr, "No visible window %d owned by %d\n",number,pid); return 3; }

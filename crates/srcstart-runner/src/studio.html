@@ -55,16 +55,24 @@ input::placeholder{color:var(--muted)}
 .card{padding:17px 18px;border:1px solid var(--line);border-radius:14px;background:var(--paper);min-width:0;box-shadow:0 2px 5px #122c4805;display:flex;flex-direction:column;gap:15px}
 .card .row:first-child{justify-content:flex-start}
 .badge{border-radius:12px;background:linear-gradient(155deg,var(--a),var(--b));color:white;width:43px;height:43px;display:grid;place-items:center;font-size:22px;font-weight:640;flex:none;box-shadow:inset 0 1px 1px #ffffff65,0 2px 4px #16326a14}
+.badge img{display:block;width:100%;height:100%;object-fit:contain}
+.badge:has(img){background:none;box-shadow:none}
 .details{min-width:0}
 .details h3{overflow-wrap:anywhere}
 .state{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-top:2px}
 .state:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--muted);opacity:.48}
 .state.active{color:var(--good)}
 .state.active:before{background:var(--good);opacity:1}
-.tools{display:flex;align-items:center;gap:4px;margin-top:auto}
+.tools{display:flex;align-items:center;flex-wrap:wrap;gap:2px;margin-top:auto}
+.tools .icon{min-width:28px;padding:6px;color:var(--muted)}
+.tools .icon svg{width:16px;height:16px}
+.tools .icon:hover{color:var(--accent)}
+.tools .icon.remove:hover{color:var(--bad)}
+.tools .spacer{flex:1}
+.card:has(.active){border-color:color-mix(in srgb,var(--line),var(--good) 45%)}
+.port{font-variant-numeric:tabular-nums}
 .tools button{font-size:13px;padding:6px 9px}
-.tools button:first-child{background:var(--tint);color:var(--accent);padding-inline:14px;margin-right:auto}
-.tools .remove:hover{color:var(--bad)}.tools .remove svg{width:16px}
+.tools button:first-child{background:var(--tint);color:var(--accent);padding-inline:14px;margin-right:4px}
 .card p{margin:0;font-size:13px}
 #empty{padding:30px 5px;color:var(--muted);line-height:1.6}
 #empty button{color:var(--accent);padding:0}
@@ -169,14 +177,23 @@ function identify(item){
   for(const byte of new TextEncoder().encode(item.name)) n=Math.imul(n^byte,16777619)>>>0;
   const [a,b]=palettes[n%palettes.length];
   badge.style.setProperty('--a',a); badge.style.setProperty('--b',b);
+  if(item.icon){
+    const image=new Image();
+    image.alt='';
+    image.onerror=()=>badge.replaceChildren(item.name.slice(0,1).toUpperCase());
+    image.src=item.icon;
+    badge.replaceChildren(image);
+  }
   const details=make('div','','details');
   details.append(make('h3',item.name));
   if(item.source){
     const local=item.source.startsWith('builtin:');
     details.append(make('span',local?'Included with SrcStart':item.source.replace('https://github.com/',''),'mono'));
   } else {
-    const text=(item.running?'Running':'Stopped')+' · '+(item.stack==='static-dir'?'Static site':item.stack);
-    details.append(make('span',text,'state'+(item.running?' active':'')));
+    const stack=({'static-dir':'Static site',python:'Python',node:'Node.js',pep723:'Python · PEP 723',fastapi:'FastAPI'})[item.stack]||item.stack;
+    const status=make('span',(item.running?'Running':'Stopped')+' · '+stack,'state'+(item.running?' active':''));
+    if(item.running) status.append(make('span','· 127.0.0.1:'+item.port,'port'));
+    details.append(status);
   }
   row.append(badge,details);
   return row;
@@ -187,13 +204,36 @@ function appCard(item){
   const tools=make('div','','tools');
   const action=item.running?'stop':'open';
   tools.append(button(item.running?'Stop':'Open',action+'-'+item.id,()=>send(action,item.id)));
-  tools.append(button('Logs','logs-'+item.id,()=>send('logs',item.id)));
-  tools.append(button('Data','data-'+item.id,()=>send('data',item.id)));
+  const reveal=button('Reveal','reveal-'+item.id,()=>send('reveal',item.id));
+  reveal.title=picker?'Show in Finder to drag the app into the Dock':'Show launcher in file manager';
+  tools.append(reveal);
+  if(item.update){
+    const update=button('Update','update-'+item.id,()=>send('update',item.id));
+    update.disabled=item.running;
+    update.title=item.running?'Stop this app before updating':'Update this Git checkout';
+    tools.append(update);
+  }
+  if(item.pack){
+    const pack=button('Pack','pack-'+item.id,()=>send('pack',item.id));
+    pack.title='Export the app and its source to a ZIP file';
+    tools.append(pack);
+  }
+  tools.append(make('span','','spacer'));
+  for(const [kind,label,path] of [
+    ['logs','Logs','M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 8h8M8 12h8M8 16h5'],
+    ['data','Data folder','M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 10h20']
+  ]){
+    const tool=button('',kind+'-'+item.id,()=>send(kind,item.id),'icon');
+    tool.title=label;
+    tool.setAttribute('aria-label',label+' for '+item.name);
+    tool.innerHTML='<svg viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
+    tools.append(tool);
+  }
   const remove=button('','uninstall-'+item.id,()=>{
     removing=item.id;
     $('question').textContent='Uninstall '+item.name+'?';
     $('confirm').showModal();
-  },'remove');
+  },'icon remove');
   remove.disabled=item.running;
   remove.setAttribute('aria-label','Uninstall '+item.name);
   remove.title=item.running?'Stop this app before uninstalling':'Uninstall';
@@ -209,7 +249,7 @@ function recipeCard(item){
   control.disabled=installed;
   const line=make('div','','row');
   line.style.marginTop='auto';
-  const type=item.entry?'Static site':item.id==='paper'?'Offline':item.id==='uuid'?'Node.js':'Node.js + pnpm';
+  const type=item.runtime||(item.entry?'Static site':item.id==='paper'?'Offline':item.id==='uuid'?'Node.js':'Node.js + pnpm');
   line.append(make('span',type,'mono'),control);
   card.append(identify(item),make('p',item.description),line);
   return card;
@@ -229,13 +269,16 @@ function toast(text,error=false){
   $('notice').hidden=false;
 }
 function busy(value){
-  toast(({install:'Installing project…',uninstall:'Uninstalling…',stop:'Stopping app…'})[value]||'Opening…');
+  toast(({install:'Installing project…',uninstall:'Uninstalling…',stop:'Stopping app…',reveal:'Locating launcher…',pack:'Packing source and runner…',update:'Updating checkout…'})[value]||'Opening…');
   document.querySelector('main').inert=true;
 }
 function notice(result){
   document.querySelector('main').inert=false;
   toast(result.error||result.message,Boolean(result.error));
-  if(!result.error && result.message.startsWith('Installed ')) $('target').value='';
+  if(!result.error && result.message.startsWith('Installed ')){
+    $('target').value='';
+    tab('library');
+  }
   timer=setTimeout(()=>$('notice').hidden=true,result.error?7500:2500);
 }
 function checks(rows){
