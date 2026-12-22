@@ -1,0 +1,99 @@
+# SrcStart Continuous Execution Roadmap (M0 – M6)
+
+Each milestone MUST end with:
+1. Passing `cargo test --workspace` and its dedicated `scripts/verify-mX.sh` real-system gate.
+2. Recording actual measured verification output under the milestone's **Evidence** block below.
+3. Making a clean atomic Git commit (`git status` clean, zero binary bloat) ready for `git push`.
+
+---
+
+## [ ] M0 · Cargo Workspace Skeleton, Manifest Schema & Real Test Fixtures
+
+- **Scope**:
+  - Initialize Cargo workspace (`crates/srcstart-core`, `crates/srcstart-runner`, `crates/srcstart-cli`).
+  - Implement `AppManifest` (`app.toml` / `srcstart.toml`) serialization, `$SRCSTART_HOME` / `$SRCSTART_APPS_DIR` path isolation, and FNV-1a sticky loopback port allocator (`43100–43999`) with collision fallback test.
+  - Create 4 real runnable fixtures under `fixtures/` (`static-hello`, `py-http-tool`, `py-uv-pep723`, `node-web-tool`).
+  - Add `scripts/verify-m0.sh`.
+- **Hard Gate (`scripts/verify-m0.sh`)**:
+  - `cargo build --workspace` and `cargo test --workspace` pass with 0 errors.
+  - Port collision unit test proves occupied sticky port cleanly falls back to next free loopback port.
+- **Evidence**: _Pending_
+
+---
+
+## [ ] M1 · Deterministic Stack Detector & Native Icon / `.app` Bundle Pipeline
+
+- **Scope**:
+  - Implement `srcstart_core::detect` covering `srcstart.toml`, `StaticDir`, Python (`Streamlit`, `Gradio`, `FastAPI`, `Flask`, PEP 723 `.py`, generic `pyproject.toml`/`requirements.txt`), and Node (`Vite`, `Next.js`, generic `package.json`, `.js`/`.mjs`).
+  - Implement `srcstart_core::icon`: extract existing `.png`/`.ico`/`.svg` or render a crisp deterministic squircle monogram PNG + macOS multi-size Retina `.icns` (and `.ico` generator for cross-platform support).
+  - Implement `srcstart_core::bundle`: package prebuilt `srcstart-runner` + `Info.plist` + `AppIcon.icns` + `app.toml` into a valid, ad-hoc codesigned macOS `.app` bundle (plus Linux `.desktop` & Windows launcher script/metadata emitters), and `uninstall` with zero residue.
+  - Wire `srcstart inspect <target>`, `srcstart install <target>`, `srcstart list`, and `srcstart uninstall <id>` in `srcstart-cli`.
+- **Hard Gate (`scripts/verify-m1.sh`)**:
+  - Using isolated `SRCSTART_HOME` & `SRCSTART_APPS_DIR` inside `.srcstart-test-home/`, `srcstart install` packages all 4 fixtures in **< 2.0 seconds per app** without invoking `cargo build`.
+  - `codesign --verify --deep --strict` passes on every generated `.app`, `AppIcon.icns` is non-empty valid ICNS, and `srcstart uninstall` removes 100% of bundle + metadata files.
+- **Evidence**: _Pending_
+
+---
+
+## [ ] M2 · Isolated Runtime Provisioner (`uv` / Node) & Zero-Orphan Process-Group Supervisor
+
+- **Scope**:
+  - Implement `srcstart_core::runtime`: isolated Python venv / PEP 723 execution via `uv` (sharing global cache, zero global `pip` mutation) and Node dependency check/install, plus local static loopback server for `StaticDir` apps.
+  - Implement `srcstart_core::supervisor`: Unix `setpgid(0, 0)` process-group spawning (and Windows Job Object `cfg(windows)` module), rotating log capture, healthcheck poller, and `-pgid` `SIGTERM` -> `SIGKILL` process-tree reaper + stale crash-lock cleanup.
+  - Implement `srcstart doctor` (**Auto-Doctor**) diagnosing `uv`, `node`, `git`, `sips`/`iconutil`, WebView availability, loopback bind, and disk space with structured JSON & human output.
+- **Hard Gate (`scripts/verify-m2.sh`)**:
+  - Boot a multi-process fixture (parent Python/Node server that explicitly forks a child worker subprocess!), wait for HTTP healthcheck `200 OK`, intentionally occupy its primary sticky port in a parallel test to verify automatic fallback port injection, then trigger supervisor shutdown and assert via `ps`/`kill -0` and `lsof` that **BOTH parent AND grandchild PIDs are 100% gone within 2 seconds**.
+  - Fault-injection tests for `srcstart doctor` verify accurate detection when a binary is missing from `PATH`.
+- **Evidence**: _Pending_
+
+---
+
+## [ ] M3 · Native `srcstart-runner` Window (`tao` + `wry`), `< 80ms` Splash & Error Doctor UI
+
+- **Scope**:
+  - Implement real native desktop window in `crates/srcstart-runner` using `tao` + `wry` (`WKWebView` on macOS, `WebView2` on Windows, `webkit2gtk` on Linux).
+  - Instant inline Splash UI (`< 80ms` startup) streaming live boot stages from `supervisor`, seamlessly navigating to `http://127.0.0.1:<port>` on healthcheck pass.
+  - In-window **Error Doctor View** when a target script crashes on startup (displays formatted stderr traceback, diagnosis hint, Retry & Copy Diagnostic buttons instead of a blank white WebView!).
+  - Native window polish: proper app title, menu bar shortcuts (`Cmd+Q`, `Cmd+R`, `Cmd+W`, Copy/Paste/Select All — critical on macOS `tao`!), external `https://` link opening in system browser, and guaranteed `supervisor.shutdown()` on window close / `Cmd+Q`.
+  - Wire `srcstart run <target>` and launching installed `<App>.app/Contents/MacOS/srcstart-runner`.
+- **Hard Gate (`scripts/verify-m3.sh`)**:
+  - Launch an installed fixture `.app` binary directly (`open -n` or direct `Contents/MacOS/srcstart-runner --smoke-Hold-ms` / real GUI window verification), confirm real OS window creation & HTTP render, capture screenshot or DOM title proof, close window, and verify 0 surviving child processes.
+  - Launch an intentionally broken fixture (`fixtures/broken-crash/`) and verify `srcstart-runner` cleanly transitions to the Error Doctor state without panicking or leaving zombie processes.
+- **Evidence**: _Pending_
+
+---
+
+## [ ] M4 · GitHub URL Install, Curated `recipes/`, Portable Export & Native Drop-Zone Studio GUI
+
+- **Scope**:
+  - Support `srcstart install https://github.com/owner/repo` (shallow `git clone --depth 1` into `$SRCSTART_HOME/sources/<app_id>`, plus `srcstart update <app_id>`).
+  - Add 6+ curated `recipes/*.toml` presets + `srcstart recipes` / `srcstart install recipe:<name>`.
+  - Implement `srcstart pack <target> -o <dist.zip>` producing a self-contained shareable macOS `.app` bundle directory/archive (with embedded source + `srcstart-runner` + friendly first-run `uv`/Node check) so non-coders can double-click and run a vibe-coded tool!
+  - Implement `srcstart studio` (default when `srcstart` is opened with no CLI args / as `SrcStart.app`): tactile, fast native GUI window featuring **Drag & Drop Zone**, **GitHub URL input**, **Installed Apps Grid** (live status, Open, Logs, Open Data Dir, Uninstall), **1-Click Recipes**, and **Visual Auto-Doctor**.
+  - Add `skills/srcstart/SKILL.md` for Claude Code / Codex / Cursor integration.
+- **Hard Gate (`scripts/verify-m4.sh`)**:
+  - End-to-end test cloning a local bare Git repo URL (`file:///...` & GitHub URL parser tests), installing via recipe, exporting a portable `.app` via `srcstart pack` and running it from a clean temp directory, and rendering `srcstart studio` cleanly with zero JS/console errors.
+- **Evidence**: _Pending_
+
+---
+
+## [ ] M5 · Cross-Platform CI (`.github/workflows`) & Fresh-User Cleanroom Audit
+
+- **Scope**:
+  - Add `.github/workflows/ci.yml` and `.github/workflows/release.yml` building & testing macOS (`aarch64` + `x86_64` `.dmg`/`.tar.gz`), Windows (`x86_64` `.exe`/installer), and Linux (`x86_64` `.tar.gz`/`.AppImage`).
+  - Run a full cleanroom audit (`scripts/verify-m5.sh`): fresh `SRCSTART_HOME`, install -> launch -> sticky-port `localStorage` persistence check across restart -> crash diagnosis check -> portable pack check -> full uninstall zero-residue check.
+  - Polish [README.md](../README.md) and [README.zh-CN.md](../README.zh-CN.md) with real benchmark numbers (measured binary size in MB, measured `.app` packaging latency in ms, measured idle RAM, exact CLI outputs).
+- **Hard Gate (`scripts/verify-m5.sh`)**:
+  - All workspace unit + E2E tests pass, clippy clean (`cargo clippy --workspace -- -D warnings`), `cargo fmt --check` clean, and every single numeric claim in README matches measured output.
+- **Evidence**: _Pending_
+
+---
+
+## [ ] M6 · Uncut 15-Second Real Screen Demo & Launch Kit (Only After M0–M5 Pass!)
+
+- **Scope**:
+  - Record an **authentic, uncut 15-second real macOS screen capture** (`docs/media/demo.gif` / release asset — keep repo media lightweight `< 3 MB`!) demonstrating: *Drag a Python/Node project into SrcStart -> native icon lands in macOS Dock in 1 second -> click Dock icon -> standalone native window opens cleanly -> close window -> 0 orphan processes*.
+  - Prepare concise, factual Show HN, Reddit (`r/SideProject`, `r/LocalLLaMA`, `r/macapps`, `r/Cursor`), X, and Bilibili/Douyin launch notes in `docs/LAUNCH_NOTES.md` (strictly factual, zero unverified claims).
+- **Hard Gate (`scripts/verify-m6.sh`)**:
+  - Verify Git repository total tracked size stays lightweight (`< 5 MB`), all markdown links resolve, and working tree is 100% clean for public release.
+- **Evidence**: _Pending_

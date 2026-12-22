@@ -1,0 +1,31 @@
+# Local workspace archives & market research snapshots (never push to public repo)
+/_archive/
+/research/
+
+# Rust & build outputs
+/target/
+/dist/
+/releases/
+
+# Node / Python fixture caches & virtualenvs
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+
+# Test & runtime scratch directories
+/.tmp-test/
+/.srcstart-test-home/
+*.app/
+*.dmg
+*.msi
+*.exe
+*.zip
+*.tar.gz
+
+# OS & Editor files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.log
