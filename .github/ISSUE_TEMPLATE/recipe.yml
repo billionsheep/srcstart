@@ -1,0 +1,37 @@
+name: Suggest a Recipe
+description: Recommend an open-source local Python, Node.js, or static tool for recipes/
+title: "[recipe]: "
+labels: ["recipe"]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: App Name
+      placeholder: e.g., Foo Tool
+    validations:
+      required: true
+  - type: input
+    id: repo
+    attributes:
+      label: GitHub Repository URL
+      placeholder: https://github.com/owner/repo
+    validations:
+      required: true
+  - type: dropdown
+    id: stack
+    attributes:
+      label: Stack
+      options:
+        - Python (stdlib)
+        - Python (uv / PEP 723 / FastAPI / Flask / Gradio / Streamlit)
+        - Node.js (Vite / Next.js / Astro / server)
+        - Static HTML
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: One-line Description & Launch Notes
+      placeholder: What does it do, and does it need any custom srcstart.toml entry or command?
+    validations:
+      required: true

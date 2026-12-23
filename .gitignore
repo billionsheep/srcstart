@@ -1,6 +1,7 @@
-# Local workspace archives & market research snapshots (never push to public repo)
+# Local workspace archives, market research & private launch kit (never push to public repo)
 /_archive/
 /research/
+/local-promo/
 
 # Rust & build outputs
 /target/

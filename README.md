@@ -145,6 +145,6 @@ Run these checks on macOS with Xcode Command Line Tools, Rust, Git, Python, uv, 
 
 - `scripts/verify-background.sh` checks the Rust workspace, signed installs, offline reuse, port conflicts and process cleanup without opening windows.
 - `scripts/verify-m5.5.sh` also exercises native windows below the Mac desktop, Studio actions, storage, portable apps and packaging. Set `SRCSTART_VERIFY_FRAMEWORKS=1` to include registry-backed FastAPI, Flask and Vite. On arm64, use `--record` to refresh the benchmark snapshot.
-- `scripts/verify-m6.sh` checks the clean checkout, linked files, demo and native lifecycle. See [reproduction instructions](docs/LAUNCH_NOTES.md#reproducing-the-recording) for the recording tools.
+- `scripts/verify-m6.sh` checks the clean checkout, linked files, demo and native lifecycle. Run `scripts/record-demo.sh` on macOS to record a fresh take.
 
-[Architecture](docs/ARCHITECTURE.md) · [Roadmap and evidence](docs/ROADMAP.md) · [Agent skill](skills/srcstart/SKILL.md) · [MIT](Cargo.toml)
+[Architecture](docs/ARCHITECTURE.md) · [Roadmap and evidence](docs/ROADMAP.md) · [Agent skill](skills/srcstart/SKILL.md) · [MIT](LICENSE)

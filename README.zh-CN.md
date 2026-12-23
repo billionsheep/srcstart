@@ -145,6 +145,6 @@ patterns	CSS Patterns	https://github.com/LeaVerou/css3patterns
 
 - `scripts/verify-background.sh` 检查 Rust 工作区、签名安装、离线复用、端口冲突和进程回收，全程不开窗口。
 - `scripts/verify-m5.5.sh` 还会在 Mac 桌面下方检查原生窗口、Studio 控件、存储、便携包和打包流程。设置 `SRCSTART_VERIFY_FRAMEWORKS=1` 可以实测 FastAPI、Flask 和 Vite。在 arm64 上加 `--record` 更新基准快照。
-- `scripts/verify-m6.sh` 核对干净工作区、链接、实录和原生窗口生命周期。[实录复现步骤](docs/LAUNCH_NOTES.md#reproducing-the-recording)列出了录制工具。
+- `scripts/verify-m6.sh` 核对干净工作区、链接、实录和原生窗口生命周期。可在 macOS 上执行 `scripts/record-demo.sh` 重新录制。
 
-[架构](docs/ARCHITECTURE.md) · [路线图与证据](docs/ROADMAP.md) · [项目技能](skills/srcstart/SKILL.md) · [MIT](Cargo.toml)
+[架构](docs/ARCHITECTURE.md) · [路线图与证据](docs/ROADMAP.md) · [项目技能](skills/srcstart/SKILL.md) · [MIT](LICENSE)

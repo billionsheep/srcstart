@@ -130,7 +130,7 @@ Each milestone MUST end with:
 
 ## [x] M6 · Native Mac recording, bilingual guides and release checks
 
-- **Scope** — Install CSV Lens from Studio, open the local Python service in its own window, run both calculations and close it. Record the live process and listener counts in one take. Include the [Auto-Doctor screenshot](media/auto-doctor.png), measured bilingual READMEs and [channel drafts](LAUNCH_NOTES.md).
+- **Scope** — Install CSV Lens from Studio, open the local Python service in its own window, run both calculations and close it. Record the live process and listener counts in one take. Include the [Auto-Doctor screenshot](media/auto-doctor.png) and measured bilingual READMEs.
 - **Hard gate** — `scripts/verify-m6.sh` checks the complete Git index under 5,000,000 bytes, GIF under 2,500,000 bytes, all local document links, anchors and images, the recording timeline and both READMEs. Run the background and native Mac regressions. The default mode requires a clean checkout before and after. `--staged` checks the exact candidate tree before committing.
 - **Evidence** (2026-12-22, macOS 27.3 arm64)
   - A single ScreenCaptureKit stream captured Studio PID 54123 (window 36373), CSV Lens PID 54198 (window 36380) and the recorder's live monitor. The [GIF](media/demo.gif) uses the first 15 seconds of a 15.53 s take at normal speed, 1132×926, 300 frames, 2,280,870 bytes. Re-encoding the original matched every byte. The separate Auto-Doctor image is 83,627 bytes.
