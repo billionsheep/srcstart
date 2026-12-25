@@ -26,16 +26,35 @@ pub fn user_path() -> Result<std::ffi::OsString> {
     Ok(env::join_paths(dirs)?)
 }
 
+fn find_executable(program: &str) -> Option<PathBuf> {
+    let path = user_path().ok()?;
+    let candidates: &[&str] = if cfg!(windows) {
+        &["exe", "cmd", "bat"]
+    } else {
+        &[""]
+    };
+    for dir in env::split_paths(&path).filter(|d| d.is_absolute()) {
+        for ext in candidates {
+            let name = if ext.is_empty() {
+                program.to_owned()
+            } else {
+                format!("{program}.{ext}")
+            };
+            let full = dir.join(name);
+            if full.is_file() {
+                return Some(full);
+            }
+        }
+    }
+    None
+}
+
 fn command(program: &str, root: &Path) -> Result<Command> {
     // Windows does not apply PATHEXT when CreateProcess searches for an
     // executable. Node installers commonly provide npm.cmd alongside node.exe.
     #[cfg(windows)]
-    let program = if matches!(program, "npm" | "pnpm" | "yarn") {
-        env::split_paths(&user_path()?)
-            .filter(|dir| dir.is_absolute())
-            .flat_map(|dir| ["exe", "cmd"].map(|ext| dir.join(format!("{program}.{ext}"))))
-            .find(|path| path.is_file())
-            .with_context(|| format!("{program} missing from PATH"))?
+    let program = if matches!(program, "npm" | "npx" | "pnpm" | "yarn") {
+        find_executable(program).with_context(|| format!("{program} missing from PATH"))?
     } else {
         PathBuf::from(program)
     };
@@ -49,6 +68,18 @@ fn command(program: &str, root: &Path) -> Result<Command> {
         .env("PYTHONDONTWRITEBYTECODE", "1")
         .env("PYTHONUNBUFFERED", "1");
     Ok(cmd)
+}
+
+fn js_manager_command(program: &str, root: &Path) -> Result<Command> {
+    if find_executable(program).is_some() {
+        return command(program, root);
+    }
+    if matches!(program, "pnpm" | "yarn") && find_executable("npx").is_some() {
+        let mut cmd = command("npx", root)?;
+        cmd.args(["--yes", program]);
+        return Ok(cmd);
+    }
+    command(program, root)
 }
 
 /// Copy regular project files only. Never traverse a symlink into a parent or
@@ -132,7 +163,7 @@ fn node_root(
     fs::create_dir_all(env)?;
     let stamp = env.join("installed-inputs");
     if !work.join("node_modules").is_dir() || fs::read(&stamp).ok().as_ref() != Some(&inputs) {
-        let mut cmd = command(manager, &work)?;
+        let mut cmd = js_manager_command(manager, &work)?;
         if manager == "npm" {
             cmd.arg(if app.root.join("package-lock.json").is_file() {
                 "ci"
@@ -292,7 +323,11 @@ pub(super) fn prepare(
         } else {
             &argv[0]
         };
-        let mut cmd = command(program, &root)?;
+        let mut cmd = if matches!(program, "npm" | "pnpm" | "yarn") {
+            js_manager_command(program, &root)?
+        } else {
+            command(program, &root)?
+        };
         cmd.args(&argv[1..]);
         cmd
     };
